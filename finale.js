@@ -1,13 +1,12 @@
-// A shaped firework shell. Curves use the same head proportions as the playable
-// character. They supply launch velocities, never a bitmap or a visible stroke.
+// The original golden portrait and four 2027 shells share one timeline.
 (() => {
   'use strict';
   const tau=Math.PI*2, rand=(a,b)=>a+Math.random()*(b-a);
   const clamp=v=>Math.max(0,Math.min(1,v));
-  const honey='#ffac38', copper='#ff6d26', cream='#ffe49a', rose='#ff6378', glass='#80e6ff';
+  const honey='#ffac38', copper='#ff6d26', cream='#ffe49a';
   let design;
 
-  function buildShell(){
+  function digitTargets(){
     const points=[];
     function trace(path,scale,step,add){
       // Flatten each curve once, then space the sparks by arc length. Repeated
@@ -39,27 +38,6 @@
         }
       }
     }
-    function feature(path,color,width=10,spacing=5.3,delay=.025){
-      trace(path,3.18,spacing,(x,y,i)=>{
-        const v=y-56;
-        points.push({dx:(x+.052*v)*3.18,dy:(v-.052*x)*3.18,
-          ink:i%11?color:cream,width,delay,group:0});
-      });
-    }
-    // The parted fringe and the upturned locks at the sides.
-    feature('M-44 76 Q-57 66 -51 47 Q-55 51 -58 45 Q-52 41 -48 27 Q-54 31 -57 27 Q-49 26 -40 17 Q-18 -3 8 10 Q15 -2 37 9 L28 11 Q49 15 51 35 L57 32 Q57 51 43 56 Q49 62 42 64 Q21 47 18 28 Q13 46 -9 49 L-4 43 Q-13 49 -24 50 L-20 44 Q-30 47 -33 68 L-36 62 L-44 76',honey,11.2,4.7,0);
-    feature('M-48 41 Q-28 7 -4 17 M-43 54 Q-38 38 -12 30 M-23 43 Q-4 39 9 20 M21 16 Q39 20 44 37 M26 29 Q41 43 41 50 M8 10 Q1 0 -9 5',copper,8.3,6.3);
-    feature('M-34 63 C-53 59 -52 88 -34 86 C-30 100 -13 109 7 109 C29 109 49 96 46 76 L45 63 M-43 73 Q-40 69 -36 77',cream,10.5,4.85,.04);
-    // Brows, round frames, bridge, eye highlights, blush and open smile.
-    feature('M-20 55 Q-12 50 -4 54 M20 54 Q27 49 34 54',honey,9,4.5,.085);
-    feature('M-36 64 L-27 67 M-27 65 Q-27 58 -10 58 Q6 57 6 65 Q7 85 -9 85 Q-25 87 -27 65 Z M6 66 Q10 63 13 66 M13 64 Q13 58 26 58 Q41 58 40 66 Q40 84 26 84 Q13 84 13 64 Z M40 65 L45 64',glass,10,4.4,.105);
-    feature('M-23 67 L-19 62 M16 67 L20 62',cream,7.6,3.5,.19);
-    feature('M-17 73 Q-11 62 -5 72 M20 71 Q26 62 32 72',cream,11,3.9,.12);
-    feature('M9 78 L11 80 L9 81',honey,8,4,.15);
-    feature('M-23 86 L-25 90 M-18 87 L-20 91 M-13 88 L-15 92 M28 87 L26 91 M33 86 L31 90 M38 85 L36 89',rose,9.6,4.2,.18);
-    feature('M-2 91 Q9 94 21 90 Q17 101 10 101 Q2 101 -2 91 Z',honey,9.3,4.1,.165);
-    feature('M4 97 Q10 95 16 97',rose,8,4,.18);
-
     // Each digit is a separate shell with its own ignition centre.
     const digits={
       2:'M-48 -40 C-42 -88 47 -92 47 -35 C47 -3 -2 11 -50 72 L49 72',
@@ -84,15 +62,105 @@
     g.fillRect(x-.75,y-s,1.5,s*2);
     g.fillRect(x-s*.7,y-.75,s*1.4,1.5);
   }
+  // A separate light buffer keeps thousands of tiny embers sharp on small screens.
+  // Each moving point deposits a subpixel footprint into an empty field every frame.
+  const side=448, half=side/2;
+  const kernels=Array.from({length:8},(_,i)=>{
+    const row=Array.from({length:5},(_,k)=>Math.exp(-.5*((k-2-(i+.5)/8)/.79)**2));
+    const sum=row.reduce((a,b)=>a+b,0);
+    return row.map(w=>w/sum);
+  });
+  function portraitTargets(){
+    const bytes=atob(window.portraitSparks), stars=[];
+    for(let i=0;i<bytes.length;i+=4){
+      const bits=bytes.charCodeAt(i)|bytes.charCodeAt(i+1)<<8|
+        bytes.charCodeAt(i+2)<<16|bytes.charCodeAt(i+3)<<24;
+      const x=(bits&1023)*.5-163, y=(bits>>>10&1023)*.5-165;
+      stars.push({dx:x*1.065,dy:y*1.065,power:(bits>>>20&255)/.72,fine:!!(bits>>>28)});
+    }
+    return stars;
+  }
+  class PortraitShell{
+    constructor(points){
+      this.canvas=document.createElement('canvas');
+      this.canvas.width=this.canvas.height=side;
+      this.ctx=this.canvas.getContext('2d');
+      this.pixels=this.ctx.createImageData(side,side);
+      this.light=new Float32Array(side*side);
+      this.points=points.map(p=>({
+        dx:p.dx+(p.fine?rand(-.18,.18):rand(-.62,.62)),
+        dy:p.dy+(p.fine?rand(-.18,.18):rand(-.62,.62)),power:p.power*(p.fine?1.21:4.24),
+        phase:rand(0,tau),delay:rand(0,.13),drag:rand(4.4,6),
+        vx:rand(-740,740),vy:rand(-740,740)
+      }));
+    }
+    draw(g,x,y,t,amp,reduced,gold){
+      const field=this.light, pixels=this.pixels.data;
+      field.fill(0);
+      for(const p of this.points){
+        const a=t-p.delay;
+        if(a<0)continue;
+        const f=a>2?1:1-Math.exp(-p.drag*a), kick=a>2?0:a*Math.exp(-5.3*a);
+        const sx=p.dx*f+p.vx*kick, sy=p.dy*f+p.vy*kick;
+        const u=sx+half,v=sy+half;
+        const ix=Math.floor(u),iy=Math.floor(v);
+        if(ix<2||iy<2||ix>=side-2||iy>=side-2)continue;
+        const kx=kernels[(u-ix)*8|0],ky=kernels[(v-iy)*8|0];
+        const twinkle=.92+.18*Math.sin(6*a+p.phase)+.13*Math.cos(18*a+p.phase);
+        const power=p.power*twinkle*(.12+.88*f*f);
+        let offset=(iy-2)*side+ix-2;
+        for(let j=0;j<5;j++,offset+=side){
+          const energy=power*ky[j];
+          field[offset]+=energy*kx[0];
+          field[offset+1]+=energy*kx[1];
+          field[offset+2]+=energy*kx[2];
+          field[offset+3]+=energy*kx[3];
+          field[offset+4]+=energy*kx[4];
+        }
+        if(reduced||p.power<285||p.phase>.088)continue;
+        if(a<.68&&a>.04){
+          const before=a-.034,k=1-Math.exp(-p.drag*before),s=before*Math.exp(-5.3*before);
+          g.globalAlpha=amp*(.68-a)*.74;g.strokeStyle='#ffb752';g.lineWidth=1.25;
+          g.beginPath();g.moveTo(x+p.dx*k+p.vx*s,y+p.dy*k+p.vy*s);g.lineTo(x+sx,y+sy);g.stroke();
+        }
+        const drop=a-1.45-p.phase*26;
+        if(drop>0&&drop<1.9){
+          const h=1-Math.exp(-1.4*drop);
+          glow(g,gold.dot,x+sx+17*h*Math.sin(p.phase*5),y+sy+90*(drop-h/1.4),5,amp*twinkle*(1-drop/1.9)*.64);
+        }
+      }
+      for(let i=0,k=0;i<field.length;i++,k+=4){
+        const e=field[i];
+        pixels[k+3]=e;
+        if(e<.5)continue;
+        pixels[k]=255;
+        pixels[k+1]=79+e*.466;
+        pixels[k+2]=9+e*.312;
+      }
+      this.ctx.putImageData(this.pixels,0,0);
+      g.globalAlpha=amp;
+      g.drawImage(this.canvas,x-half,y-half);
+      // A little reflected gold around the hottest sparks, without blurring the features.
+      if(t>.48){
+        g.save();
+        g.globalAlpha=amp*.16*clamp((t-.48)*2);
+        g.filter='blur(3px)';
+        g.drawImage(this.canvas,x-half,y-half);
+        g.restore();
+      }
+    }
+  }
+
   window.PortraitFirework=class PortraitFirework{
-    static prepare(){if(!design)design=buildShell()}
+    static prepare(){if(!design)design={face:portraitTargets(),digits:digitTargets()}}
     constructor(x,y,t,paint,water){
       PortraitFirework.prepare();
       this.x=x;this.y=y;this.age=t;
       this.gold=paint(honey);this.white=paint(cream);this.reflection=water(this.gold);
-      this.stars=design.map(p=>{
-        const launch=p.group?320:790,phase=rand(0,tau);
-        return {...p,dot:paint(p.ink).dot,ox:p.group?884+132*(p.group-1):x,oy:p.group?252:y,
+      this.face=new PortraitShell(design.face);
+      this.stars=design.digits.map(p=>{
+        const launch=320,phase=rand(0,tau);
+        return {...p,dot:paint(p.ink).dot,ox:884+132*(p.group-1),oy:252,
           dx:p.dx+rand(-.85,.85),dy:p.dy+rand(-.85,.85),phase,drag:rand(3.85,5.8),
           vx:rand(-launch,launch),vy:rand(-launch,launch),delay:p.delay+rand(0,.06),
           shine:Math.random()<.105,drop:Math.random()<.25?rand(1.45,3.75):0};
@@ -140,6 +208,7 @@
           g.drawImage(this.reflection,0,36*j,180,36,860+Math.cos(t*5+j)*7,610+32*j,430,32);
         }
       }
+      this.face.draw(g,x,y,t,amp,reduced,gold);
       for(let j=0;j<4;j++){
         const a=t-.57-j*.088,px=884+j*132;
         if(a<0){
