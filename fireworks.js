@@ -8,7 +8,8 @@
   const spectrum = ['#ff426d','#ff5760','#ff9148','#ffcb43','#fef265','#93ff68','#3bfab1','#20edef','#41adff','#787cff','#b756ff','#ff45e3'];
   const cache = new Map();
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const styles = new Set(['heart','peony','ring','willow','star','double','rainbow']);
+  const figures = new Set(['snowflake','sakura','butterfly','planet','spiral']);
+  const styles = new Set(['heart','peony','ring','willow','star','double','rainbow',...figures]);
   function surface(w,h) {
     const canvas = document.createElement('canvas');
     canvas.width=w; canvas.height=h;
@@ -75,6 +76,75 @@
       rays.push({dx:dx*size,dy:dy*size,c,start,life,thickness:thickness*scale,
         trail,drag,gravity,shine,phase:rand(0,TAU)});
     }
+    if(figures.has(style)){
+      // Sample each contour separately so even the small details survive reduced motion.
+      const ice=paint(blue), pink=paint('#ff679f'), violet=paint('#bf83ff');
+      function trace(n,point){
+        const samples=slow?Math.max(2,Math.round(n*.7)):n;
+        for(let i=0;i<samples;i++){
+          const [u,v,c=tint,w=10,delay=0]=point(i/samples,i);
+          ray(u,v,c,slow?0:delay,rand(1.32,1.69),w*rand(.92,1.13),.06,5.1,13,i%13===2);
+        }
+      }
+      if(style==='snowflake'){
+        for(let arm=0;arm<6;arm++){
+          const a=arm*TAU/6, u=Math.sin(a), v=Math.cos(a);
+          trace(13,p=>[u*(1.06-p),v*(1.06-p),p<.1?cool:ice,12]);
+          for(const d of [-1,1])for(const h of [.38,.66]){
+            trace(4,p=>{
+              const k=.23*(1-p);
+              return [u*(h+k)+d*v*k,v*(h+k)-d*u*k,p===0?cool:ice,9.5,.05];
+            });
+          }
+        }
+      }else if(style==='sakura'){
+        // Five scalloped petals with a notch at the tip and an amber centre.
+        trace(110,(p,i)=>{
+          const a=p*TAU, f=(1+Math.cos(5*a))*.5;
+          const r=.26+.8*f**.6-.155*f**32;
+          return [Math.sin(a)*r,-Math.cos(a)*r,i%7?pink:cool,12];
+        });
+        for(let j=0;j<5;j++){
+          const a=TAU*j/5;
+          trace(5,p=>[Math.sin(a)*(.24+.43*p),-Math.cos(a)*(.24+.43*p),p<.25?hot:tint,8,.09]);
+        }
+        trace(12,p=>[.135*Math.cos(TAU*p),.135*Math.sin(TAU*p),hot,10,.09]);
+      }else if(style==='butterfly'){
+        for(const d of [-1,1]){
+          // Two mirrored cubic wing outlines and a pair of eyespots.
+          function arc(n,ax,ay,bx,by,cx,cy,dx,dy,col){
+            trace(n,p=>{
+              const q=1-p;
+              const curve=(a,b,c,e)=>q*q*q*a+3*q*q*p*b+3*q*p*p*c+p*p*p*e;
+              return [d*curve(ax,bx,cx,dx),curve(ay,by,cy,dy),col,11];
+            });
+          }
+          arc(18,.03,0,.45,-.91,1.18,-1.02,1,-.48,violet);
+          arc(9,1,-.48,.92,-.21,.86,-.03,.55,.06,violet);
+          arc(14,.55,.06,1.03,.2,.69,.96,.37,.69,pink);
+          arc(9,.37,.69,.23,.56,.09,.33,.03,0,pink);
+          trace(10,p=>[d*(.62+.135*Math.cos(p*TAU)),-.38+.135*Math.sin(p*TAU),ice,9,.1]);
+          trace(6,p=>[d*(.42+.08*Math.cos(p*TAU)),.37+.08*Math.sin(p*TAU),cool,9,.1]);
+          trace(6,p=>[d*(.23*(1-p)**2),-.46+.34*p,hot,8]);
+        }
+        trace(9,p=>[0,-.2+.66*p,hot,11]);
+      }else if(style==='planet'){
+        trace(63,(p,i)=>[.615*Math.cos(p*TAU),.615*Math.sin(p*TAU),i%5?tint:ice,12]);
+        // The back of the inclined orbit disappears behind the planet.
+        trace(85,p=>{
+          const a=-1.05+p*(Math.PI+2.1), u=1.1*Math.cos(a), v=.242*Math.sin(a);
+          return [.94*u+.34*v,.94*v-.34*u,v>0?hot:cool,v>0?11:8,.07];
+        });
+        trace(11,p=>[.64+.085*Math.sin(p*TAU),-.76+.085*Math.cos(p*TAU),cool,9,.12]);
+      }else{
+        const inks=[ice,violet,hot];
+        for(let j=0;j<3;j++)trace(48,(p,i)=>{
+          const a=root+TAU*(j/3+.68*p), r=.09+.97*p;
+          return [r*Math.cos(a),r*Math.sin(a),i%11?inks[j]:cool,8+6*p,.14*p];
+        });
+      }
+      return {x,y,t,tint,rays,scale,willow:false,clean:true,lifetime,slow,spin:style==='spiral'};
+    }
     const count = Math.round((slow ? .58 : 1)*(shape?106:style==='ring'?76:willow?62:72));
     for(let i=0;i<count;i++){
       const p=i/count, theta=p*TAU;
@@ -122,7 +192,7 @@
     }
     return {x,y,t,tint,rays,scale,willow,clean,lifetime,slow};
   }
-  // The flight is ballistic, with a fixed arrival time for the gameplay hit test.
+  // Ballistic flight with a beat-aligned arrival time. Scoring is immediate.
   function drawLaunch(g,s,amp) {
     const t=s.age, end=Math.min(t,s.duration);
     if (reduce?.matches) return;
@@ -171,6 +241,8 @@
       }
     }
     const rays=b.rays;
+    const angle=b.spin&&!eased?1.7*(1-Math.exp(-t*2.6)):0;
+    const cos=Math.cos(angle),sin=Math.sin(angle);
     for(let i=0;i<rays.length;i++){
       if(quality===0&&i%3===2) continue;
       const r=rays[i], age=t-r.start;
@@ -181,7 +253,8 @@
       const k=1-Math.exp(-r.drag*ttl);
       // Closed-form solution of dv/dt = gravity - drag * v.
       const fall=r.gravity*(ttl-k/r.drag);
-      const px=x+r.dx*k,py=y+r.dy*k+fall;
+      const dx=angle?r.dx*cos-r.dy*sin:r.dx,dy=angle?r.dx*sin+r.dy*cos:r.dy;
+      const px=x+dx*k,py=y+dy*k+fall;
       if(!eased && quality>0 && !b.clean && age>.04) {
         const start=Math.max(0,age-r.trail), k0=1-Math.exp(-r.drag*start);
         const x0=x+r.dx*k0,y0=y+r.dy*k0+r.gravity*(start-k0/r.drag);
@@ -205,8 +278,8 @@
           if(z<.025)break;
           const q=1-Math.exp(-r.drag*z);
           const shimmer=.7+.3*Math.cos(34*d+r.phase+j);
-          glow(g,r.c.dot,x+r.dx*q+Math.sin(r.phase+z*68)*2,
-               y+r.dy*q+r.gravity*(z-q/r.drag)+18*d*d,
+          glow(g,r.c.dot,x+dx*q+Math.sin(r.phase+z*68)*2,
+               y+dy*q+r.gravity*(z-q/r.drag)+18*d*d,
                r.thickness*(.63-.24*j/n),alpha*shimmer*(1-j/n)*.85);
         }
       }

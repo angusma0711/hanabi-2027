@@ -2,7 +2,7 @@
 class Soundtrack {
   constructor(options,change){
     this.opt=options;this.change=change;this.tracks=[document.getElementById('track0'),document.getElementById('track1')];
-    this.names=['Snowlight','Skyward'];this.index=0;this.active=false;this.lastBurst=-1;this.context=null;this.request=0;
+    this.names=['Snowlight','Lantern Rush'];this.index=0;this.active=false;this.lastBurst=-1;this.context=null;this.request=0;
     this.tracks.forEach((a,i)=>a.addEventListener('error',()=>{if(this.index===i && this.active)this.error=true}));
     this.mix();
   }

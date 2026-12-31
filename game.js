@@ -7,18 +7,27 @@ const rand=(a,b)=>a+Math.random()*(b-a), choose=arr=>arr[Math.floor(Math.random(
 const icon=s=>'<svg aria-hidden="true"><use href="#i-'+s+'"/></svg>';
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 const colors=['#ffd061','#fe7391','#61eaff','#c795ff','#87ffba','#ff9f64'];
-const styles=['peony','star','ring','heart','willow','double','rainbow'];
+// Two different passes through the twelve motifs, one main shell per group.
+const styles=[
+ 'snowflake','sakura','spiral','star','butterfly','double',
+ 'heart','planet','willow','ring','peony','rainbow',
+ 'butterfly','star','planet','spiral','sakura','willow',
+ 'snowflake','heart','ring','double','peony','rainbow'
+];
+const inks={snowflake:'#8feaff',sakura:'#ff9abd',spiral:'#ff9674',butterfly:'#da91ff',
+ planet:'#6ef5d5',heart:'#ff617c',star:'#ffda69',double:'#c395ff',willow:'#ffc864'};
+const satellites=['ring','peony','star','double'];
 const speed=515;
-const seconds=60, countdownAt=seconds-3;
-const music=$('track1');
-// Skyward is 120 BPM. Each row is a beat, x, y, and optional horizontal swing.
+const beatLength=60/120, eighth=beatLength/2, seconds=60, countdownAt=seconds-3;
+const menuMusic=$('track0'), music=$('track1');
+// Lantern Rush, 30 bars at 120 BPM. Each row is a beat, x, y, and optional swing.
 // Give slower runs their remaining chances instead of skipping notes on a miss.
 const course=[
  [0,1160,266],[6,440,235],[12,900,329],[18,1340,252],[24,580,301],[30,1080,238],
  [36,380,277,82],[41,980,214,108],[46,510,316,95],[51,1130,260,88],[56,620,229,100],[61,1040,314,94],
  [66,420,260],[70,1100,223],[74,650,336],[78,1230,308],[82,590,221],[86,980,272],
  [90,410,231],[94,990,326],[98,530,262],[102,1010,228],[105,560,308],[108,1090,263]
-].map(([beat,x,y,drift=0],i)=>({at:beat*.5,x,y,drift,count:i<12?2:3,
+].map(([beat,x,y,drift=0],i)=>({at:beat*beatLength,x,y,drift,count:i<12?2:3,
  ttl:3.6-2.1*i/23,num:i>=12&&i<18?1+i%3:0}));
 const goal=course.reduce((n,w)=>n+w.count,0);
 const rules='跑進光圈，看到剔號就發射，一次點亮 2 至 3 顆星。光圈會愈收愈快，錯過就要換位追。';
@@ -37,7 +46,7 @@ function soundIcons(){
 }
 soundIcons();
 const fx=new Fireworks();
-let state='home',who=prefs.actor,page='',round=null,nextHome=3;
+let state='home',who=prefs.actor,page='',round=null;
 let time=0,sim=0,noticeUntil=0,prev=0,sequence=null,held=new Set(),tasks=[];
 const pointer={left:new Set(),right:new Set()};
 function later(delay,fn){tasks.push({at:sim+delay,fn})}
@@ -51,10 +60,43 @@ function display(s){
  $('midnight').setAttribute('aria-hidden',String(s!=='final'));
  $('world').style.opacity=s==='play'?'0':'1';
 }
+// Measured attacks in the 96-second Snowlight loop. The later phrases shift by a beat.
+const menuCues=[.092,3.018,5.952,9.012,11.912,15.012,18.012,21.762,
+ 24.753,27.747,30.747,33.742,36.748,39.737,42.742,45.748,
+ 48.748,51.748,54.748,57.767,60.763,63.727,66.752,69.778,
+ 72.778,75.778,78.778,81.782,84.778,87.778,90.778,93.782];
+let menuTime=0,menuCue=0,menuLive=false;
 function home(initial=false){
- dismiss();resetWorld();display('home');round=null;sequence=null;nextHome=sim+2.8;
+ dismiss();resetWorld();display('home');round=null;sequence=null;
  if(!sound.active||sound.index!==0)sound.play(0,false,!initial);
- if(!motion.matches){fx.burst(335,231,colors[2],.86,'peony');fx.burst(1265,245,colors[1],.88,'peony')}
+ menuTime=menuMusic.currentTime;menuCue=0;menuLive=!menuMusic.paused;
+ if(!motion.matches){
+   fx.burst(335,231,inks.snowflake,.86,'snowflake');
+   fx.burst(1265,245,inks.sakura,.88,'sakura');
+ }
+}
+function menuStep(dt){
+ const live=!menuMusic.paused;
+ const next=live?menuMusic.currentTime:(menuTime+dt)%96;
+ const delta=(next-menuTime+96)%96;
+ // Re-anchor after opening a panel or unlocking autoplay partway through a flight.
+ if(delta>.8||live!==menuLive){
+   if(fx.rockets.length){fx.clear();menuCue=-1}
+   menuTime=next;menuLive=live;return 0;
+ }
+ menuTime=next;return delta;
+}
+function runMenu(){
+ let i=menuCues.findIndex(at=>at>menuTime);
+ if(i===-1)i=0;
+ const flight=(menuCues[i]-menuTime+96)%96;
+ if(i===menuCue||flight>.8||flight<.08)return;
+ menuCue=i;
+ const both=i%8===0||i===menuCues.length-1;
+ for(const side of both?[-1,1]:[i%2?-1:1]){
+   const x=800+side*rand(460,550), style=styles[i%styles.length];
+   fx.launch(x,580,x,rand(185,262),inks[style]||choose(colors),.82,style,flight);
+ }
 }
 // Try menu playback on page load. If blocked, use the first normal interaction.
 function enableMenu(){
@@ -99,7 +141,7 @@ function settings(){
  const last=page;
  if(state==='play')sound.stop();
  showDialog('settings','音樂及設定',
-  '<div class="tracks">'+icon('note')+(state==='home'?'首頁　Snowlight':'花火挑戰　Skyward')+'</div>'+
+  '<div class="tracks">'+icon('note')+(state==='home'?'首頁　':'花火挑戰　')+sound.names[state==='home'?0:1]+'</div>'+
   '<label class="setting">音樂音量<input type="range" min="0" max="1" step=".01" id="volume" value="'+prefs.volume+'"></label>'+
   '<label class="setting">煙花音效<input type="range" min="0" max="1" step=".01" id="effects" value="'+prefs.effects+'"></label>'+
   '<p>方向鍵或 A、D 移動，空白鍵發射。<br>手機可按住方向鈕，或輕觸步道走到指定位置。</p>'+
@@ -220,31 +262,45 @@ function shoot(){
  r.cast=.30;r.last=sim;
  const x=r.x+r.facing*55,y=feet-142;
  sound.sound('launch');
+ // Launch on input. Leave at least an eighth note for flight, then land on a beat.
+ // Both the rockets and the sound queue advance by the media clock's frame delta.
+ const at=Math.min(seconds,Math.ceil((r.age+eighth-1e-8)/beatLength)*beatLength);
+ const flight=at-r.age;
  if(!aligned(t)){
-   fx.launch(x,y,r.x,rand(300,385),colors[5],.47,'ring',.38);
+   fx.launch(x,y,r.x,rand(300,385),colors[5],.47,'ring',flight);
    r.misses++;r.combo=0;
    notice(t.x>r.x?'再往右走 →':'← 再往左走',.66);
-   later(.38,()=>sound.sound('boom',.5));return;
+   later(flight,()=>sound.sound('boom',.5));return;
  }
- // A single launch splits into separate shells, one per visible star.
- const flight=.36;
- for(let i=0;i<t.count;i++){
-   const side=i===0?0:i===1?-1:1;
-   fx.launch(x,y,t.x+side*100,t.y+Math.abs(side)*54,side?colors[(r.hits+i)%colors.length]:t.color,
-      side?.48:.94,side?'ring':styles[r.hits%styles.length],flight+Math.abs(side)*.07);
- }
+ const style=styles[r.hits];
+ fx.launch(x,y,t.x,t.y,inks[style]||t.color,.94,style,flight);
  later(flight,()=>sound.sound('boom',1));
+ // The smaller shells answer on the offbeat, clear of the main silhouette.
+ if(at+eighth<seconds){
+   const sides=t.count===2?[t.x>W/2?-1:1]:[-1,1];
+   for(const side of sides){
+     const sx=limit(t.x+side*184,80,W-80);
+     const sy=t.y+(Math.abs(sx-t.x)<164||t.num?178:119);
+     fx.launch(x,y,sx,sy,colors[(r.hits+(side<0?1:2))%colors.length],.40,
+       satellites[r.hits%satellites.length],flight+eighth);
+   }
+   later(flight+eighth,()=>sound.sound('spark'));
+ }
  // Score at launch. A shot in the last fraction of a second still counts.
  r.targets.shift();r.hits++;r.stars+=t.count;r.combo++;
  $('shoot').classList.remove('ready');
  if(r.stars===goal){
    r.ending=true;r.cheer=3;clearInput();finishScore();
    notice('60 顆星全部點亮！',1.45);
-   for(const side of [-1,1])later(.52,()=>fx.launch(800,733,800+side*423,244,side===1?colors[1]:colors[2],1.18,'heart',.54));
-   later(1.06,()=>sound.sound('boom'));
+   if(at+2*beatLength<countdownAt){
+     later(flight+beatLength,()=>{
+       for(const side of [-1,1])fx.launch(800,733,800+side*423,244,side===1?colors[1]:colors[2],1.08,'heart',at+2*beatLength-r.age);
+     });
+     later(flight+2*beatLength,()=>sound.sound('boom'));
+   }
  }else{
-   // Anchor each cue to a beat. If a circle was missed the next group can follow immediately.
-   r.next=Math.max(course[r.hits].at,r.age+flight);
+   // Preserve the original recovery window independently of the visual beat grid.
+   r.next=Math.max(course[r.hits].at,r.age+.36);
    notice('+'+t.count+' 顆星'+(r.combo>=3?'　連擊 × '+r.combo:''),Math.min(1.3,r.next-r.age+.1));
  }
  updateHud();
@@ -349,21 +405,24 @@ function runCountdown(){
  if(elapsed>=3){
    $('record').innerHTML=icon('star')+goal+' / '+goal+(round.misses===0?'　全中！':'');
    fx.clear();display('final');sound.sound('boom',1.3);
-   fx.burst(184,161,colors[2],.79,'peony');fx.burst(1468,155,colors[2],.73,'peony');
-   later(.42,()=>{fx.burst(243,299,colors[1],.57,'peony');fx.burst(1427,313,colors[1],.67,'peony');sound.sound('boom')});
+   fx.burst(184,161,inks.snowflake,.79,'snowflake');fx.burst(1456,155,inks.snowflake,.73,'snowflake');
+   later(beatLength,()=>{fx.burst(243,299,inks.sakura,.57,'sakura');fx.burst(1427,313,inks.sakura,.67,'sakura');sound.sound('boom')});
    return;
  }
  const n=Math.floor(elapsed);
  if(sequence.step!==n){
   sequence.step=n;$('number').textContent=String(3-n);
   $('number').classList.remove('pop');void $('number').offsetWidth;$('number').classList.add('pop');
-  if(!motion.matches){fx.launch(344,605,363,218,colors[n],.75,'ring',.39);fx.launch(1250,605,1240,218,colors[n],.75,'ring',.39)}
-  later(.39,()=>sound.sound('boom',.49));
+  // The three orchestral hits in bars 29–30 fall at 57, 58 and 59 seconds.
+  if(elapsed-n<.12){
+    const style=['planet','butterfly','star'][n];
+    if(!motion.matches)for(const side of [-1,1])fx.burst(800+side*451,210,inks[style],.75,style);
+    sound.sound('boom',.49);
+  }
  }
- if(elapsed>=2.3&&!sequence.launched){
+ if(round.age>=seconds-beatLength&&!sequence.launched){
    sound.sound('launch');sequence.launched=true;
-   fx.launch(560,610,521,205,colors[0],1.35,'willow',.7);
-   fx.launch(1040,610,1115,260,colors[0],1.15,'double',.7);
+   for(const side of [-1,1])fx.launch(800+side*360,610,800+side*630,161,inks.snowflake,.78,'snowflake',seconds-round.age);
  }
 }
 $('again').onclick=start;
@@ -441,7 +500,7 @@ function drawExpiry(t){
 }
 function drawGroup(t){
  const active=t.active,urgent=active&&t.ttl-t.age<=1;
- const tint=urgent?'#ff8171':t.color,amp=motion.matches?0:Math.cos(round.age*pi2*2)*1.5;
+ const tint=urgent?'#ff8171':t.color,amp=motion.matches?0:Math.cos(round.age*pi2/beatLength)*1.5;
  const {x,y}=t;
  if(active)mark(t,aligned(t));
  c.save();
@@ -488,17 +547,17 @@ function frame(now){
  let dt=prev?limit((now-prev)/1000,0,.10):0;prev=now;
  if(panel.open||document.hidden){requestAnimationFrame(frame);return}
  if(state==='play'||state==='count')dt=songStep(dt);
+ else if(state==='home')dt=menuStep(dt);
  time+=dt;sim+=dt;
+ fx.update(dt);
  if(noticeUntil&&noticeUntil<sim){$('flash').hidden=true;noticeUntil=0}
- const todo=tasks.filter(v=>v.at<=sim);tasks=tasks.filter(v=>v.at>sim);
+ // Share the rocket arrival tolerance so a rounding error cannot defer the boom.
+ const nowDue=sim+1e-9;
+ const todo=tasks.filter(v=>v.at<=nowDue);tasks=tasks.filter(v=>v.at>nowDue);
  for(const task of todo)task.fn();
  if(state==='play')runGame(dt);
  else if(state==='count')runCountdown();
- else if(state==='home'&&sim>=nextHome&&!motion.matches){
-   nextHome=sim+rand(2.2,3.8);
-   const x=Math.random()<.5?rand(216,372):rand(1232,1384);
-   fx.launch(x,580,x,rand(175,295),choose(colors),.76,choose(['ring','peony','willow','heart']),.85);
- }
+ else if(state==='home'&&!motion.matches)runMenu();
  c.clearRect(0,0,W,H);
  if(!motion.matches){
   c.fillStyle='#fff9f3';
@@ -509,7 +568,6 @@ function frame(now){
   }
   c.globalAlpha=1;
  }
- fx.update(dt);
  // Keep reflections behind the two people in the opening and finale artwork.
  if(state!=='play'){
   c.save();c.beginPath();c.rect(0,0,W,608);c.rect(566,608,W-566,H-608);c.clip();fx.draw(c);c.restore();
