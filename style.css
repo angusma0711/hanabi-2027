@@ -17,9 +17,8 @@ button svg,#hud svg{height:1.15em;width:1.15em;flex:none;stroke:currentColor;fil
 #game[data-state=play]{--space:var(--deck)}
 #stage{position:relative;width:100%;aspect-ratio:16/9;isolation:isolate;touch-action:none}
 #stage>img,#art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
-#river,#midnight{opacity:0}
-#midnight{transition:opacity .5s}
-[data-state=play] #river,[data-state=final] #midnight{opacity:1}
+#river{opacity:0}
+[data-state=play] #river{opacity:1}
 #intro{position:absolute;inset:0 0 51%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1.75cqw;text-align:center;pointer-events:none;padding-top:1cqw}
 .eyebrow{font:normal 1.28cqw/1.2 Georgia,serif;color:var(--gold);letter-spacing:.27em;padding-left:.27em;display:flex;align-items:center;justify-content:center;gap:1.35em}
 .eyebrow:before,.eyebrow:after{content:"";height:1px;width:4.3em;background:linear-gradient(90deg,transparent,#ffda91b5)}
@@ -41,13 +40,10 @@ nav button.glass{border-color:#ffdd9c9e}
 #number.pop{animation:pop 1s both}
 @keyframes pop{0%{opacity:0;transform:translate(-50%,.1em)}18%,74%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
 #deck{background:linear-gradient(135deg,#132644,#09132b);display:flex;align-items:center;justify-content:space-between;height:var(--deck);padding:0 1.6%;gap:8px;touch-action:none;border-top:1px solid #ffffff29}
-.arrows{display:flex;gap:clamp(8px,1cqw,16px)}
-#deck button{font-size:clamp(16px,1.55cqw,24px);height:calc(var(--deck) * .72);padding:0 1.25em;touch-action:none;border-radius:16px;min-height:40px}
-#deck .arrows button{min-width:clamp(62px,7.6cqw,125px);font-size:clamp(20px,2.2cqw,34px);padding:0 .5em}
+#deck button{width:clamp(88px,14cqw,200px);height:calc(var(--deck) * .72);min-height:40px;font-size:clamp(20px,2.2cqw,34px);padding:0 .5em;touch-action:none;border-radius:16px}
 #deck button svg{stroke-width:2.4}
 #tip{text-align:center;color:#fff0d3;font-size:clamp(13px,1.3cqw,21px);letter-spacing:.04em;text-wrap:balance}
 #tip strong{color:#ffdd97}
-kbd{padding:.12em .45em;border:1px solid #7043187a;border-radius:6px;font:500 .78em/1.4 system-ui;letter-spacing:0}
 dialog{width:min(92vw,490px);max-width:100vw;max-height:96dvh;overflow:auto;overscroll-behavior:contain;color:var(--paper);background:radial-gradient(ellipse at top,#203c6b,#0a1a37 76%);border:1px solid #e6d8bd65;border-radius:22px;padding:clamp(16px,3.4vh,32px);box-shadow:0 20px 100px #03051899;text-align:center}
 dialog::backdrop{background:#030b1c84;backdrop-filter:blur(5px)}
 dialog h2{font:600 clamp(25px,4.2vh,36px)/1.22 var(--serif);letter-spacing:.11em;padding-left:.11em;margin:0 0 .6em}
@@ -67,17 +63,15 @@ dialog .eyebrow{font-size:13px;margin:0 0 12px;letter-spacing:.18em}
 #task b{color:#ffdb99;display:block;margin-bottom:2px}
 .setting{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:44px;margin:6px 0;font-size:15px}
 .setting input[type=range]{flex:1;min-width:0;max-width:65%}
-@media (pointer:coarse){kbd{display:none}}
 @media (max-height:560px) and (orientation:landscape){
 :root{--safe:0px;--deck:52px}
 #game{border-radius:0}
 #deck{padding:0 2%}
-#deck button{min-height:41px;font-size:15px;padding:0 .8em}
-#deck .arrows button{font-size:18px;min-width:52px}
+#deck button{min-height:41px;font-size:18px;min-width:52px}
 #tip{font-size:12px}
 .round{width:32px;font-size:15px}
 .bar #hud>span{height:31px;font-size:12px;padding:0 .6em}
-nav button,#ending button{min-height:34px;font-size:13px}
+nav button,#ending button{min-height:34px;font-size:13px;padding:.5em .85em}
 dialog{width:min(96vw,560px);padding:12px 18px;line-height:1.25;border-radius:16px}
 dialog .eyebrow{display:none}
 dialog h2{font-size:23px;margin-bottom:10px}
@@ -106,9 +100,8 @@ nav button{font-size:clamp(15px,3.9vw,20px);padding:.8em 1.3em}
 .options button{width:38px}
 .bar #hud{align-self:center}
 .bar #hud>span{font-size:clamp(13px,3.55vw,18px)}
-#deck{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;row-gap:8px;padding:15px 4%;background:transparent}
-#deck .arrows button{width:clamp(63px,19vw,120px);height:60px}
-#shoot{width:clamp(108px,32vw,160px);height:60px!important}
+#deck{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto;gap:10px 5vw;padding:15px 4%;background:transparent}
+#deck button{width:100%;height:60px}
 #tip{grid-row:1;grid-column:1/-1;font-size:14px}
 #flash{top:calc(var(--above) + 1vw);font-size:13px}
 #ending{position:relative;right:auto;bottom:auto;align-self:center;gap:12px;margin-top:20px}
@@ -123,19 +116,25 @@ nav button{font-size:clamp(15px,3.9vw,20px);padding:.8em 1.3em}
 #record{display:flex;align-items:center;white-space:nowrap;padding:.55em .9em;font-variant-numeric:tabular-nums;border-radius:30px;background:#06142de0;border:1px solid #ffda9155;color:var(--gold)}
 #record svg,.tracks svg{width:1.22em;height:1.22em;fill:none;stroke:currentColor;stroke-width:1.6;margin-right:.5em}
 .tracks{display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--gold);background:#06152c7d;border:1px solid #ffda9140;border-radius:12px;padding:11px 0}
-#shoot.ready{background:linear-gradient(#fffcdc,#ffd260);box-shadow:0 0 19px #ffdf8899}
 #flash{font-variant-numeric:tabular-nums}
 #score{font:bold 36px system-ui;color:var(--gold)}
 #score small{font-size:.57em;color:#c7d8ed}
 .best{font-size:14px;color:#ffdb99;margin-top:8px}
 #game[data-state=play] #number{top:4%;font-size:5cqw}
 @media(orientation:portrait) and (max-width:800px){#game[data-state=play] #number{top:0;left:14%;font-size:36px}}
-#game[data-state=play] #midnight,#game[data-state=home] #midnight,#game[data-state=count] #midnight{transition:none;visibility:hidden}
 @media(orientation:portrait) and (max-width:800px){
  #intro nav{top:calc(var(--above) + 56.25vw - 16px)}
  #game[data-state=home] #stage{padding-bottom:106px}
  #challenge{min-width:12em}
- #ending{display:grid;grid-template-columns:auto auto;justify-items:center;margin-top:14px}
+ #ending{display:grid;grid-template-columns:1fr 1fr;justify-items:center;margin-top:14px;gap:9px}
  #record{grid-column:1/-1;font-size:14px}
+ #replay{grid-column:1/-1}
+ #ending button{font-size:14px;padding:.62em .95em}
 }
 @media(max-height:560px) and (orientation:landscape){.tracks{padding-block:6px;font-size:14px}#record{font-size:12px}}
+
+@media(max-width:960px) and (orientation:landscape){
+ #ending{gap:6px;right:2%;bottom:3%;flex-wrap:wrap;justify-content:flex-end;max-width:70%}
+ #ending button,#record{font-size:12px;padding:.46em .72em}
+ #ending button svg{display:none}
+}

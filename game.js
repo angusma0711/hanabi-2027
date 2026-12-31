@@ -30,7 +30,7 @@ const course=[
 ].map(([beat,x,y,drift=0],i)=>({at:beat*beatLength,x,y,drift,count:i<12?2:3,
  ttl:3.6-2.1*i/23,num:i>=12&&i<18?1+i%3:0}));
 const goal=course.reduce((n,w)=>n+w.count,0);
-const rules='跑進光圈，看到剔號就發射，一次點亮 2 至 3 顆星。光圈會愈收愈快，錯過就要換位追。';
+const rules='左右移動，跑進光圈就會自動點亮 2 至 3 顆星，放出煙花。光圈會愈收愈快，錯過就要換位追。';
 const key='hanabi2027.state.1';
 let saved={};try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
 const mixVal=(v,d)=>Number.isFinite(v)?limit(v,0,1):d;
@@ -57,7 +57,7 @@ function display(s){
  $('hud').hidden=$('hold').hidden=$('deck').hidden=s!=='play';
  $('number').hidden=s!=='count';$('ending').hidden=s!=='final';
  $('settings').hidden=s==='count';
- $('midnight').setAttribute('aria-hidden',String(s!=='final'));
+ canvas.setAttribute('aria-label',s==='final'?'新年快樂！金色火花拼出男角色的笑臉和 2027':'日本冬夜河畔的煙花遊戲');
  $('world').style.opacity=s==='play'?'0':'1';
 }
 // Measured attacks in the 96-second Snowlight loop. The later phrases shift by a beat.
@@ -144,7 +144,7 @@ function settings(){
   '<div class="tracks">'+icon('note')+(state==='home'?'首頁　':'花火挑戰　')+sound.names[state==='home'?0:1]+'</div>'+
   '<label class="setting">音樂音量<input type="range" min="0" max="1" step=".01" id="volume" value="'+prefs.volume+'"></label>'+
   '<label class="setting">煙花音效<input type="range" min="0" max="1" step=".01" id="effects" value="'+prefs.effects+'"></label>'+
-  '<p>方向鍵或 A、D 移動，空白鍵發射。<br>手機可按住方向鈕，或輕觸步道走到指定位置。</p>'+
+  '<p>按住左右方向鍵或 A、D 移動，跑進光圈就會放煙花。<br>手機可按住方向鈕，或輕觸步道移動。</p>'+
   '<div class="controls"><button id="quiet" class="glass"></button><button class="gold" id="close">完成</button></div>','close');
  soundIcons();
  for(const a of ['volume','effects'])$(a).oninput=()=>{
@@ -169,7 +169,7 @@ function timeout(){
  round.ending=true;sound.stop();finishScore();$('number').hidden=true;$('flash').hidden=true;
  showDialog('score','時間到了',
  '<div id="score">'+round.stars+' <small>/ '+goal+'</small></div>'+
- '<p>還差 '+(goal-round.stars)+' 顆星。看到剔號就可以發射，<br>不用等煙花升到最高點。</p>'+
+ '<p>還差 '+(goal-round.stars)+' 顆星。<br>光圈合上前跑進去，就會自動點亮星星。</p>'+
  '<div class="controls"><button id="home" class="glass">'+icon('home')+'主頁</button><button id="retry" class="gold">再試一次</button></div>','retry','花火挑戰');
  $('home').onclick=()=>home();$('retry').onclick=start;
 }
@@ -187,9 +187,8 @@ document.addEventListener('fullscreenchange',()=>{
 function start(){
  prefs.actor=who;save();dismiss();resetWorld();display('play');sequence=null;
  round={x:800,facing:1,phase:0,dir:0,walk:null,cast:0,cheer:0,age:0,stalled:0,silent:false,
-  last:-1,hits:0,stars:0,misses:0,combo:0,targets:[],next:0,ending:false,flash:0};
+  hits:0,stars:0,misses:0,combo:0,targets:[],next:0,ending:false,flash:0};
  $('chapter').textContent='花火挑戰';
- $('shoot').classList.remove('ready');
  sound.play(1,true);
  newTargets();updateHud();
 }
@@ -197,18 +196,18 @@ function updateHud(){
  const r=round,t=r.targets[0],left=Math.max(0,Math.ceil(seconds-r.age));
  $('points').textContent=r.stars+' / '+goal;
  $('timer').textContent=fmt(left);$('timerBox').classList.toggle('low',left<=10);
- let tip='跑進光圈，看到剔號就發射';
+ let tip='跑進光圈，自動放煙花';
  if(r.stars===goal)tip='全部點亮！一起迎接 2027';
- else if(t?.num)tip='按數字順序發射，瞄準第 '+t.num+' 組';
- else if(t?.drift)tip='追上移動光圈，看到剔號就發射';
+ else if(t?.num)tip='按順序追光圈，現在是第 '+t.num+' 組';
+ else if(t?.drift)tip='追上移動中的光圈';
  else if(r.hits>=18)tip='最後衝刺！光圈只維持 '+course[r.hits].ttl.toFixed(1)+' 秒';
- else if(r.hits>0)tip='光圈愈來愈快，看到剔號就發射';
+ else if(r.hits>0)tip='趁光圈合上前跑進去';
  $('tip').textContent=tip;
 }
 const lanes=Array.from({length:63},(_,i)=>180+i*20);
 const nearest=(xs,aim)=>xs.reduce((a,b)=>Math.abs(a-aim)<=Math.abs(b-aim)?a:b);
 function placeTarget(t,expired=false){
- // Reserve 0.7 s to react and fire, even at the farthest point of a moving star.
+ // Reserve 0.7 s to react, even at the farthest point of a moving star.
  const player=round.x,reach=(t.ttl-.7)*speed-t.drift;
  const valid=lanes.filter(x=>x>=180+t.drift&&x<=1420-t.drift&&
   Math.abs(x-player)>=(expired?180:280)+t.drift&&Math.abs(x-player)<=reach);
@@ -241,37 +240,35 @@ function newTargets(){
 }
 function fraction(t){return limit(1-t.age/t.ttl,0,1)}
 function radius(t){return 114*Math.sqrt(fraction(t))}
-function aligned(t){return t.age<t.ttl&&Math.abs(round.x-t.x)<=radius(t)}
-function advanceTarget(dt){
+function advanceTarget(dt,fromX){
  const r=round,t=r.targets[0];
  if(!t?.active){
-   if(r.age+1e-7>=r.next)newTargets();
+   if(r.age<seconds&&r.age+1e-7>=r.next)newTargets();
    return;
  }
- t.age+=dt;
- if(t.age>=t.ttl-1e-8){
+ // Only the current ring can score. Sweep the movement up to expiry so a slow
+ // frame cannot jump across a narrow ring or collect a newly relocated one.
+ const span=Math.min(dt,t.ttl-t.age), start=fromX-t.x;
+ t.age+=span;
+ if(t.drift)t.x=t.base+t.drift*Math.sin(t.age*1.78);
+ const end=fromX+(r.x-fromX)*(dt>0?span/dt:0)-t.x;
+ if(start*end<0||(t.age<t.ttl&&Math.abs(end)<=radius(t))){
+   collect(t);
+ }else if(t.age>=t.ttl-1e-8){
    placeTarget(t,true);r.combo=0;r.misses++;
    notice('光圈換位了！',.8);
- }else if(t.drift)t.x=t.base+t.drift*Math.sin(t.age*1.78);
+ }
 }
-function shoot(){
+function collect(t){
  const r=round;
- if(state!=='play'||panel.open||r.ending||sim-r.last<.26)return;
- const t=r.targets[0];
- if(!t?.active||r.age>=seconds||music.ended&&!r.silent)return;
- r.cast=.30;r.last=sim;
+ r.cast=.30;
+ fx.glitter(t.x,feet-12,t.color,24);
  const x=r.x+r.facing*55,y=feet-142;
  sound.sound('launch');
- // Launch on input. Leave at least an eighth note for flight, then land on a beat.
+ // Launch on contact. Leave at least an eighth note for flight, then land on a beat.
  // Both the rockets and the sound queue advance by the media clock's frame delta.
  const at=Math.min(seconds,Math.ceil((r.age+eighth-1e-8)/beatLength)*beatLength);
  const flight=at-r.age;
- if(!aligned(t)){
-   fx.launch(x,y,r.x,rand(300,385),colors[5],.47,'ring',flight);
-   r.misses++;r.combo=0;
-   notice(t.x>r.x?'再往右走 →':'← 再往左走',.66);
-   later(flight,()=>sound.sound('boom',.5));return;
- }
  const style=styles[r.hits];
  fx.launch(x,y,t.x,t.y,inks[style]||t.color,.94,style,flight);
  later(flight,()=>sound.sound('boom',1));
@@ -286,9 +283,8 @@ function shoot(){
    }
    later(flight+eighth,()=>sound.sound('spark'));
  }
- // Score at launch. A shot in the last fraction of a second still counts.
+ // Remove the group immediately so standing inside a ring cannot score twice.
  r.targets.shift();r.hits++;r.stars+=t.count;r.combo++;
- $('shoot').classList.remove('ready');
  if(r.stars===goal){
    r.ending=true;r.cheer=3;clearInput();finishScore();
    notice('60 顆星全部點亮！',1.45);
@@ -309,13 +305,13 @@ function runGame(dt){
  const r=round;
  if(Math.ceil(seconds-r.age+dt)!==Math.ceil(seconds-r.age))updateHud();
  if(r.age>=countdownAt&&r.stars===goal){celebrate();return}
- if(r.age>=seconds){timeout();return}
- // Players still chasing a group can shoot through the countdown, right to the last beat.
+ // Players can still reach a ring during the last three seconds.
  if(r.age>=countdownAt){
    $('number').hidden=false;$('flash').hidden=true;
    $('number').textContent=String(Math.ceil(seconds-r.age));
  }
  if(r.ending)return;
+ const fromX=r.x;
  r.cast=Math.max(0,r.cast-dt);
  let dir=Number(isDown('right'))-Number(isDown('left'));
  if(dir)r.walk=null;
@@ -330,9 +326,11 @@ function runGame(dt){
    r.facing=dir;r.x=limit(r.x+dir*speed*dt,121,1479);
    r.phase+=dt*16.6;
  }
- advanceTarget(dt);
- const t=r.targets[0];
- $('shoot').classList.toggle('ready',!!t?.active&&aligned(t));
+ advanceTarget(dt,fromX);
+ // Resolve the movement since the previous frame before closing the round.
+ if(r.age>=seconds){
+   if(r.stars===goal)celebrate();else timeout();
+ }
 }
 // Playback position, including pause, is authoritative. Keep the challenge playable
 // on a silent clock if a device cannot decode or start the supplied MP3.
@@ -363,7 +361,6 @@ for(const dir of ['left','right']){
  button.onpointerup=button.onpointercancel=button.onlostpointercapture=up;
  button.onclick=e=>{if(!e.detail&&round)round.walk=limit(round.x+(dir==='left'?-100:100),121,1479)};
 }
-$('shoot').onclick=()=>shoot();
 document.addEventListener('keydown',e=>{
  if(panel.open||e.altKey||e.ctrlKey||e.metaKey)return;
  if(state==='play'){
@@ -371,7 +368,6 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();held.add(e.code);
     if(isDown('left'))$('left').classList.add('pressed');if(isDown('right'))$('right').classList.add('pressed');
    }
-   if(e.code==='Space'){e.preventDefault();if(!e.repeat)shoot()}
    if(['Escape','KeyP'].includes(e.code)&&!e.repeat){e.preventDefault();pause()}
  }else if(state==='final'&&e.code==='Escape')$('endHome').click();
 });
@@ -397,16 +393,47 @@ $('stage').addEventListener('pointerdown',e=>{
 });
 function celebrate(){
  clearInput();$('flash').hidden=true;display('count');
+ PortraitFirework.prepare();
  sequence={step:-1,launched:false};
  runCountdown();
 }
+const portrait=[510,207,'#ffac38',1.55,'portrait'];
+const riseTime=beatLength+eighth;
+function launchFinale(flight){
+ sound.sound('launch');
+ fx.launch(655,610,...portrait,flight);
+}
+function openFinale(){
+ // Also cover a winning touch at the very end or a frame that skipped the ascent.
+ if(!fx.finale)fx.burst(...portrait);
+ fx.blooms.length=0;
+ sound.sound('boom',1.32);
+ if(motion.matches)return;
+ later(.57,()=>sound.sound('boom',.58));
+ later(.82,()=>sound.sound('spark'));
+ later(1.45,()=>{
+   fx.burst(188,174,inks.snowflake,.68,'snowflake');
+   fx.burst(1440,187,inks.snowflake,.61,'snowflake');
+   sound.sound('boom',.51);
+ });
+ later(2.22,()=>{
+   fx.burst(237,329,inks.sakura,.51,'sakura');
+   fx.burst(1413,346,inks.sakura,.54,'sakura');
+   sound.sound('spark');
+ });
+}
+$('replay').onclick=()=>{
+ if(state!=='final')return;
+ resetWorld();
+ if(motion.matches){openFinale();return}
+ launchFinale(riseTime);
+ later(riseTime,openFinale);
+};
 function runCountdown(){
  const elapsed=round.age-countdownAt;
  if(elapsed>=3){
    $('record').innerHTML=icon('star')+goal+' / '+goal+(round.misses===0?'　全中！':'');
-   fx.clear();display('final');sound.sound('boom',1.3);
-   fx.burst(184,161,inks.snowflake,.79,'snowflake');fx.burst(1456,155,inks.snowflake,.73,'snowflake');
-   later(beatLength,()=>{fx.burst(243,299,inks.sakura,.57,'sakura');fx.burst(1427,313,inks.sakura,.67,'sakura');sound.sound('boom')});
+   display('final');openFinale();
    return;
  }
  const n=Math.floor(elapsed);
@@ -420,9 +447,9 @@ function runCountdown(){
     sound.sound('boom',.49);
   }
  }
- if(round.age>=seconds-beatLength&&!sequence.launched){
-   sound.sound('launch');sequence.launched=true;
-   for(const side of [-1,1])fx.launch(800+side*360,610,800+side*630,161,inks.snowflake,.78,'snowflake',seconds-round.age);
+ if(round.age>=seconds-riseTime&&!sequence.launched){
+   sequence.launched=true;
+   launchFinale(seconds-round.age);
  }
 }
 $('again').onclick=start;
@@ -463,18 +490,18 @@ function star(x,y,r,tint,no=0){
  }
  c.restore();
 }
-function mark(t,hit){
+function mark(t){
  const x=t.x,y=t.y,wide=radius(t);
  const urgent=t.ttl-t.age<=1;
- const color=urgent?'#ff7061':hit?'#ffe296':t.color;
+ const color=urgent?'#ff7061':t.color;
  const h=18*Math.sqrt(wide/114);
  c.save();
  const glow=c.createLinearGradient(0,feet-120,0,feet+13);
- glow.addColorStop(0,color+'00');glow.addColorStop(1,color+(hit?'94':'66'));
+ glow.addColorStop(0,color+'00');glow.addColorStop(1,color+'66');
  c.fillStyle=glow;c.fillRect(x-wide,feet-120,2*wide,136);
  oval(x,feet+2,wide,h,'#12204099','#221737',10);
  c.shadowBlur=12;c.shadowColor=color;
- oval(x,feet+2,wide,h,color+(hit?'e6':'8e'),hit?'#fffff6':color,5);
+ oval(x,feet+2,wide,h,color+'8e',color,5);
  c.shadowBlur=0;
  {
    // Inward-pointing ticks make the narrowing target legible even over bright water.
@@ -484,7 +511,7 @@ function mark(t,hit){
      strokePath([[edge+d*12,feet-8],[edge,feet+2],[edge+d*12,feet+12]],color,5);
    }
    c.lineDashOffset=motion.matches?0:-sim*40;
-   strokePath([[x,y+88],[x,feet-23]],hit?'#ffde83e6':'#f6efcf70',hit?4:2,[6,12]);
+   strokePath([[x,y+88],[x,feet-23]],'#f6efcf70',2,[6,12]);
  }
  c.restore();
 }
@@ -502,7 +529,7 @@ function drawGroup(t){
  const active=t.active,urgent=active&&t.ttl-t.age<=1;
  const tint=urgent?'#ff8171':t.color,amp=motion.matches?0:Math.cos(round.age*pi2/beatLength)*1.5;
  const {x,y}=t;
- if(active)mark(t,aligned(t));
+ if(active)mark(t);
  c.save();
  if(!active)c.globalAlpha=.52;
  oval(x,y,83,83,'#07183568',tint+'60',3);
@@ -534,14 +561,6 @@ function drawPlay(){
  oval(r.x,feet,77,12,'#11112b66');
  const action=r.cheer?'cheer':r.cast?'cast':r.dir?'run':'idle';
  drawActor(c,who,r.x,feet,210,r.facing,action,time,r.phase);
- if(!r.ending){
-  const aim=r.targets.find(t=>t.active);
-  if(aim&&aligned(aim)){
-   const x=r.x,y=feet-254;
-   c.save();c.lineCap='round';strokePath([[x-13,y],[x-3,y+11],[x+15,y-11]],'#14264a',12);
-   strokePath([[x-13,y],[x-3,y+11],[x+15,y-11]],'#fff3b4',6);c.restore();
-  }
- }
 }
 function frame(now){
  let dt=prev?limit((now-prev)/1000,0,.10):0;prev=now;

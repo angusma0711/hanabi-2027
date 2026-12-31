@@ -292,6 +292,7 @@
       this.rockets=[];
       this.blooms=[];
       this.dust=[];
+      this.finale=null;
     }
     launch(x,y,targetX,targetY,color,scale=1,style='peony',duration=.58){
       scale=clamp(scale,.18,2.6);
@@ -308,6 +309,10 @@
       this._open(x,y,color,scale,style,0);
     }
     _open(x,y,color,scale,style,t){
+      if(style==='portrait'){
+        this.finale=new PortraitFirework(x,y,Math.max(0,t),paint,water);
+        return;
+      }
       if(this.blooms.length>=8)this.blooms.shift();
       const b=makeBloom(x,y,color,clamp(scale,.18,2.6),styles.has(style)?style:'peony',Math.max(0,t));
       if(b.t<b.lifetime)this.blooms.push(b);
@@ -322,6 +327,7 @@
     }
     update(dt){
       if(!(dt>0))return;
+      if(this.finale)this.finale.age+=dt;
       for(let i=this.blooms.length-1;i>=0;i--){
         const b=this.blooms[i];
         b.t+=dt;
@@ -343,11 +349,12 @@
       }
     }
     draw(ctx){
-      if(!(this.rockets.length||this.blooms.length||this.dust.length))return;
+      if(!(this.rockets.length||this.blooms.length||this.dust.length||this.finale))return;
       ctx.save();
       const amp=ctx.globalAlpha;
       ctx.globalCompositeOperation='lighter';
       ctx.lineCap='round';
+      if(this.finale)this.finale.draw(ctx,amp,!!reduce?.matches);
       for(let i=0;i<this.blooms.length;i++){
         const quality=this.blooms.length<=3 ? 2 : i<this.blooms.length-4 ? 0 : 1;
         drawBloom(ctx,this.blooms[i],amp,quality);
@@ -364,6 +371,7 @@
     }
     clear(){
       this.rockets.length=this.blooms.length=this.dust.length=0;
+      this.finale=null;
     }
   };
 })();
