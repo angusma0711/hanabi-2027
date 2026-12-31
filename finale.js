@@ -9,13 +9,34 @@
 
   function buildShell(){
     const points=[];
-    const guide=document.createElementNS('http://www.w3.org/2000/svg','path');
     function trace(path,scale,step,add){
-      guide.setAttribute('d',path);
-      const length=guide.getTotalLength(),count=Math.ceil(length*scale/step);
-      for(let i=0;i<count;i++){
-        const p=guide.getPointAtLength(i*length/count);
-        add(p.x,p.y,i);
+      // Flatten each curve once, then space the sparks by arc length. Repeated
+      // SVG getPointAtLength calls would rescan the whole path on the first beat.
+      const tokens=path.match(/[MLQCZ]|-?\d+(?:\.\d+)?/g);
+      let i=0,x=0,y=0,x0=0,y0=0,next=0,count=0;
+      const number=()=>Number(tokens[i++]);
+      function line(u,v){
+        const dx=u-x,dy=v-y,len=Math.hypot(dx,dy)*scale;
+        while(next<len){
+          add(x+dx*next/len,y+dy*next/len,count++);
+          next+=step;
+        }
+        next-=len;x=u;y=v;
+      }
+      while(i<tokens.length){
+        const cmd=tokens[i++];
+        if(cmd==='M'){x0=x=number();y0=y=number();next=0}
+        else if(cmd==='Z')line(x0,y0);
+        else if(cmd==='L')line(number(),number());
+        else{
+          const ax=x,ay=y,bx=number(),by=number(),cx=number(),cy=number();
+          const cubic=cmd==='C',dx=cubic?number():0,dy=cubic?number():0;
+          for(let k=1;k<=24;k++){
+            const p=k/24,q=1-p;
+            const at=(a,b,c,d)=>cubic?q*q*q*a+3*q*q*p*b+3*q*p*p*c+p*p*p*d:q*q*a+2*q*p*b+p*p*c;
+            line(at(ax,bx,cx,dx),at(ay,by,cy,dy));
+          }
+        }
       }
     }
     function feature(path,color,width=10,spacing=5.3,delay=.025){
