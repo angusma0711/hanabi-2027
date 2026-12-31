@@ -10,15 +10,16 @@ const colors=['#ffd061','#fe7391','#61eaff','#c795ff','#87ffba','#ff9f64'];
 const styles=['peony','star','ring','heart','willow','double','rainbow'];
 const seconds=45, speed=515;
 // One continuous run. Each shot adds one stroke group to the final portrait.
-// x, y, seconds, movement amplitude. Three numbered stars share the sky on shots 7–9.
+// Preferred x, y, movement amplitude. Shots 7–9 share the sky in numerical order.
 const course=[
- [1160,263,4.5], [450,208,4.5], [950,330,4.5],
- [1240,212,4,96], [585,301,4,124], [1030,246,4,136],
- [367,264,3.5], [1210,201,3.5], [824,321,3.5],
- [1275,272,3], [425,218,3], [1050,300,3]
+ [1160,263], [440,208], [900,330],
+ [1260,212,96], [580,301,112], [1040,246,124],
+ [360,264], [1060,201], [600,321],
+ [1180,272], [540,218], [1080,300]
 ];
 const goal=course.length;
-const rules='跑進光圈，趁它合上前按發射。錯過會換位置，已點亮的星星會保留。';
+const ringTime=i=>3.6-2.1*i/(goal-1);
+const rules='跑進光圈，看到剔號就發射。每命中一顆，光圈就收得更快，從 3.6 秒縮至 1.5 秒。';
 const key='hanabi2027.state.1';
 let saved={};try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
 const mixVal=(v,d)=>Number.isFinite(v)?limit(v,0,1):d;
@@ -159,23 +160,48 @@ function updateHud(){
  if(challenge){
   const t=r.targets[0];
   if(r.hits>=goal)tip='全部命中！';
-  else if(t?.num)tip='按數字順序發射，現在瞄準 '+t.num+' 號星';
+  else if(t?.num)tip='按順序發射，瞄準 '+t.num+' 號星';
   else if(t?.drift)tip='追上移動光圈，看到剔號就發射';
-  else if(t?.ttl===3)tip='最後衝刺！光圈只維持 3 秒';
-  else tip='跑進光圈，在它合上前按發射';
+  else if(r.hits>=9)tip='最後衝刺！這次只有 '+t.ttl.toFixed(1)+' 秒';
+  else tip='看到剔號就發射，錯過光圈會換位';
  } else if(r.combo)tip='接住金星　·　最高連擊 '+prefs.record;
  else tip=prefs.auto?'停步或轉身放煙花，跑得越遠煙花越大':'按發射放煙花，接住金星可累積連擊';
  $('tip').textContent=tip;
 }
+const lanes=Array.from({length:63},(_,i)=>180+i*20);
+const nearest=(xs,aim)=>xs.reduce((a,b)=>Math.abs(a-aim)<=Math.abs(b-aim)?a:b);
+function placeTarget(t,expired=false){
+ // Reserve 0.7 s to react and fire, even at the farthest point of a moving star.
+ const player=round.x,reach=(t.ttl-.7)*speed-t.drift;
+ const valid=lanes.filter(x=>x>=180+t.drift&&x<=1420-t.drift&&
+  Math.abs(x-player)>=(expired?180:280)+t.drift&&Math.abs(x-player)<=reach);
+ const others=round.targets.slice(1);
+ let options=valid;
+ if(expired){
+  // At a boundary there may only be room on one side of the player.
+  const far=valid.filter(x=>Math.abs(x-t.x)>=190);
+  options=far.length?far:valid.filter(x=>Math.abs(x-t.x)>=100);
+ }
+ const clear=options.filter(x=>others.every(o=>Math.abs(o.x-x)>=200));
+ if(clear.length)options=clear;
+ t.base=t.x=expired?choose(options):nearest(options,t.base);
+ t.age=0;
+ // Preserve preview positions unless the new active star would cover one.
+ for(const o of others){
+  if(Math.abs(o.x-t.x)<200)o.base=o.x=nearest(lanes.filter(x=>
+   round.targets.every(a=>a===o||Math.abs(a.x-x)>=200)),o.x);
+ }
+}
 function newTargets(){
  const r=round,k=r.hits;
  const stop=k>=6&&k<9?9:k+1;
- r.targets=[];
- for(let i=k;i<stop;i++){
-   const [x,y,ttl,drift=0]=course[i],num=i>=6&&i<9?i-5:0;
+ for(let i=k+r.targets.length;i<stop;i++){
+   const [x,y,drift=0]=course[i],num=i>=6&&i<9?i-5:0;
    const color=num?colors[num-1]:drift?colors[2]:colors[0];
-   r.targets.push({base:x,x,y,ttl,drift,num,color,age:0,active:i===k});
+   r.targets.push({base:x,x,y,ttl:ringTime(i),drift,num,color,age:0,active:false});
  }
+ r.targets[0].active=true;
+ placeTarget(r.targets[0]);
 }
 function fraction(t){return limit(1-t.age/t.ttl,0,1)}
 // The lit floor ellipse and the hit test always have exactly the same radius.
@@ -186,11 +212,7 @@ function advanceTarget(dt){
  if(!t||r.pending)return;
  t.age+=dt;
  if(t.age>=t.ttl-1e-8){
-   const available=[280,470,660,850,1040,1230,1320].filter(x=>
-     Math.abs(x-t.x)>185&&Math.abs(x-r.x)>152&&Math.abs(x-r.x)<1060&&
-     r.targets.slice(1).every(other=>Math.abs(other.x-x)>162));
-   t.base=t.x=choose(available.length?available:[t.x>800?430:1170]);
-   t.age=0;r.combo=0;r.misses++;
+   placeTarget(t,true);r.combo=0;r.misses++;
    notice('光圈換位了！',.86);
  }else if(t.drift)t.x=t.base+t.drift*Math.sin(t.age*1.78);
 }
@@ -223,7 +245,7 @@ function shoot(freeAuto=false){
  // Judge at launch, so a valid last-instant shot still counts during flight.
  r.pending=true;
  later(.44,()=>{
-   sound.sound('boom',1);r.pending=false;r.hits++;r.combo++;r.targets=[];
+   sound.sound('boom',1);r.pending=false;r.hits++;r.combo++;r.targets.shift();
    if(r.hits===goal){
      r.ending=true;r.cheer=2;clearInput();r.dir=0;$('flash').hidden=true;
      fx.burst(410,246,colors[1],1.03,'heart');fx.burst(1190,255,colors[2],1.1,'double');
