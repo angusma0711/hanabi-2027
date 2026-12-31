@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#06112b">
 <title>跨年花火 · Happy New Year 2027</title>
-<meta name="description" content="在日本冬夜的河畔自由放煙花，或在 45 秒內點亮 12 顆星，一起倒數迎接 2027。">
+<meta name="description" content="跟著音樂，在 60 秒內點亮河畔的 60 顆星，用煙花迎接 2027。">
 <link rel="icon" href="favicon.svg">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -37,7 +37,7 @@
   <div id="intro">
    <div class="eyebrow">HAPPY NEW YEAR 2027</div>
    <h1>跨年花火</h1>
-   <nav><button class="gold" id="challenge"><svg><use href="#i-star"/></svg>花火挑戰</button><button class="glass" id="free"><svg><use href="#i-burst"/></svg>自由花火</button></nav>
+   <nav><button class="gold" id="challenge"><svg><use href="#i-play"/></svg>開始遊戲</button></nav>
   </div>
   <div class="bar">
    <div id="hud" hidden>
@@ -54,8 +54,11 @@
   </div>
   <div id="number" hidden aria-live="polite"></div>
   <div id="flash" hidden role="status"></div>
-  <button id="listen" class="glass"><svg><use href="#i-note"/></svg><span>試聽配樂</span></button>
-  <div id="ending" hidden><button id="again" class="glass"><svg><use href="#i-replay"/></svg>再倒數</button><button id="endHome" class="gold">返回主頁</button></div>
+  <div id="ending" hidden>
+   <span id="record"></span>
+   <button id="again" class="glass"><svg><use href="#i-replay"/></svg>再玩一次</button>
+   <button id="endHome" class="gold">返回主頁</button>
+  </div>
  </div>
  <div id="deck" hidden>
   <div class="arrows">
@@ -67,25 +70,11 @@
  </div>
 </main>
 <dialog id="panel" aria-labelledby="panelTitle"></dialog>
-<dialog id="sunoPlayer" aria-labelledby="sunoTitle">
- <div class="eyebrow">SUNO</div>
- <h2 id="sunoTitle" lang="en">Midnight Star Dash</h2>
- <div class="steps" aria-label="選擇配樂版本">
-  <button id="sunoA">A 版 · 輕快鋼琴</button>
-  <button id="sunoB">B 版 · 明快鼓點</button>
- </div>
- <div id="sunoFrame"></div>
- <p>先按播放器的 ▶，聽到音樂後再繼續。<br>串流播放一次，約 1 分鐘。<a id="sunoLink" target="_blank" rel="noopener noreferrer">在 Suno 聆聽 ↗</a></p>
- <div class="controls">
-  <button class="glass" id="sunoBack">用內置配樂</button>
-  <button class="gold" id="sunoGo">繼續</button>
- </div>
-</dialog>
-<audio id="track0" src="assets/Snowlight.mp3" preload="metadata" loop></audio>
-<audio id="track1" src="assets/Skyward.mp3" preload="metadata" loop></audio>
+<audio id="track0" src="assets/Snowlight.mp3" preload="auto" loop></audio>
+<audio id="track1" src="assets/Skyward60.mp3" preload="auto"></audio>
 <script src="actors.js"></script>
 <script src="fireworks.js"></script>
-<script src="sound.js"></script>
-<script src="game.js?v=4"></script>
+<script src="sound.js?v=5"></script>
+<script src="game.js?v=5"></script>
 </body>
 </html>

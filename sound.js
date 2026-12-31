@@ -1,8 +1,8 @@
-// Each mode has its own original instrumental. Short filtered noise envelopes voice the fireworks.
+// The menu loops. The challenge uses one complete, non-looping recording as its clock.
 class Soundtrack {
   constructor(options,change){
     this.opt=options;this.change=change;this.tracks=[document.getElementById('track0'),document.getElementById('track1')];
-    this.names=['Snowlight','Skyward'];this.index=0;this.active=false;this.lastBurst=-1;this.context=null;
+    this.names=['Snowlight','Skyward'];this.index=0;this.active=false;this.lastBurst=-1;this.context=null;this.request=0;
     this.tracks.forEach((a,i)=>a.addEventListener('error',()=>{if(this.index===i && this.active)this.error=true}));
     this.mix();
   }
@@ -36,22 +36,25 @@ class Soundtrack {
     });
     if(this.fx)this.fx.gain.setTargetAtTime(muted?0:effects,this.context.currentTime,.025);
   }
-  async play(i=this.index){
-    this.index=i;this.active=true;this.error=false;this.unlock();
-    const a=this.tracks[i],old=this.tracks[1-i];
-    clearTimeout(this.off);this.off=setTimeout(()=>{if(this.tracks[this.index]!==old)old.pause()},210);
+  async play(i=this.index,restart=false,gesture=true){
+    const request=++this.request,a=this.tracks[i];
+    this.tracks[1-i].pause();
+    this.index=i;this.active=true;this.error=false;
+    // A natural click or keypress unlocks the effects and any blocked menu audio.
+    if(gesture)this.unlock();else this.mix();
+    if(restart)a.currentTime=0;
     this.change();
     try{await a.play()}catch(e){
-      if(e.name==='AbortError'||a!==this.tracks[this.index])return;
+      if(request!==this.request)return;
       this.error=true;this.active=false;this.change();
     }
   }
   stop(){
-    this.active=false;this.tracks.forEach(a=>a.pause());this.change();
+    this.request++;this.active=false;this.tracks.forEach(a=>a.pause());this.change();
   }
   setMuted(){
     this.opt.muted=!this.opt.muted;
-    if(!this.opt.muted && !this.active)this.play();else this.mix();
+    this.mix();
     this.change();
   }
   spray(time,duration,peak,from,to,q=1.1,kind='bandpass'){

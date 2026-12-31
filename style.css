@@ -34,8 +34,6 @@ nav button.glass{border-color:#ffdd9c9e}
 .bar #hud>span{height:clamp(35px,3.65cqw,56px);padding:0 .88em;display:flex;gap:.46em;align-items:center;border-radius:28px;font-size:clamp(14px,1.5cqw,24px);font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
 #hud .points{color:var(--gold)}
 #hud #timerBox.low{background:#731c38e8;border-color:#ffc4c4}
-#listen{position:absolute;bottom:3%;right:2%;font-size:clamp(13px,1.1cqw,18px);border:1px solid #ffecaf66;font-weight:500;min-height:36px;padding:.46em 1em}
-#listen svg{color:var(--gold)}
 #ending{position:absolute;right:3%;bottom:4%;font-size:clamp(14px,1.25cqw,24px)}
 #flash,#number{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;text-align:center}
 #flash{top:3%;font-weight:600;font-size:clamp(14px,1.52cqw,26px);color:#fff2bd;background:#081631c9;border:1px solid #ffda9166;letter-spacing:.09em;padding:.35em 1.1em;border-radius:24px;white-space:nowrap}
@@ -55,7 +53,7 @@ dialog::backdrop{background:#030b1c84;backdrop-filter:blur(5px)}
 dialog h2{font:600 clamp(25px,4.2vh,36px)/1.22 var(--serif);letter-spacing:.11em;padding-left:.11em;margin:0 0 .6em}
 dialog p{font-size:15px;line-height:1.65;color:#d2e2f9;margin:9px 0 16px;text-wrap:balance}
 dialog .eyebrow{font-size:13px;margin:0 0 12px;letter-spacing:.18em}
-.controls,.pickers,.steps{display:flex;align-items:center;justify-content:center;gap:10px}
+.controls,.pickers{display:flex;align-items:center;justify-content:center;gap:10px}
 .controls{margin-top:18px;flex-wrap:wrap}
 .controls button{font-size:16px;flex:auto;padding:.68em .9em}
 .controls .gold{flex-grow:2}
@@ -63,41 +61,12 @@ dialog .eyebrow{font-size:13px;margin:0 0 12px;letter-spacing:.18em}
 .pickers{gap:14px}
 .actor{border-radius:16px;position:relative;border:1px solid #9dc2ff40;background:#030f2770;flex:1;flex-direction:column;gap:4px;padding:8px 4px 10px;font-size:15px}
 .actor canvas{width:100%;height:clamp(80px,15vh,136px);object-fit:contain}
-.actor[aria-pressed=true],.steps button[aria-pressed=true]{border-color:#ffda91;background:#a4814280;box-shadow:inset 0 0 15px #fecf7524;color:#ffdf97}
+.actor[aria-pressed=true]{border-color:#ffda91;background:#a4814280;box-shadow:inset 0 0 15px #fecf7524;color:#ffdf97}
 .actor[aria-pressed=true]:after{content:"✓";position:absolute;top:8px;right:8px;border-radius:50%;display:grid;place-items:center;width:23px;height:23px;background:#ffda91;color:#352024}
-.steps{margin:18px auto 10px;gap:7px}
-.steps button{display:flex;flex:1;flex-direction:column;gap:0;padding:2px;border:1px solid #a4ccff44;border-radius:10px;background:#06152c85;min-height:48px}
-.steps small{font:11px/1.4 system-ui;letter-spacing:0;color:#ffdf8f}
 #task{font-size:15px;margin-bottom:0}
 #task b{color:#ffdb99;display:block;margin-bottom:2px}
-.rating{color:var(--gold);font-size:40px;letter-spacing:.2em;margin-left:.2em;text-shadow:0 0 24px #ffb73377}
-.rating i{font-style:normal;color:#4c6385;text-shadow:none}
 .setting{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:44px;margin:6px 0;font-size:15px}
 .setting input[type=range]{flex:1;min-width:0;max-width:65%}
-.setting input[type=checkbox]{width:21px;height:21px}
-#musicChoice button{font-size:15px}
-#sunoOpen{display:flex;margin:12px auto 0;width:100%;font-size:14px;min-height:40px;letter-spacing:0;border:1px solid #ffdaa157;border-radius:12px;background:linear-gradient(110deg,#743e585e,#3f367879);color:var(--gold);gap:.65em;padding:.45em .7em}
-#sunoOpen span{font-size:.94em;font-weight:500;color:#ffefd7}
-#sunoOpen[aria-pressed=true]{border-color:var(--gold)}
-#sunoOpen svg:last-child{margin-left:auto}
-#sunoPlayer{width:min(94vw,560px)}
-#sunoTitle{font-family:Georgia,serif;letter-spacing:.01em;font-size:clamp(21px,5vw,33px);padding:0}
-#sunoPlayer .steps button{font-size:14px;min-height:40px}
-#sunoFrame{position:relative;height:174px;border-radius:14px;overflow:hidden;background:#0b152d}
-#sunoFrame[aria-busy=true]:after{content:'正在載入 Suno…';position:absolute;inset:0;display:grid;place-items:center;color:#ffda91;font-size:14px;background:#0b152d}
-#sunoFrame iframe{display:block;border:0;width:100%;height:100%}
-#sunoPlayer p{font-size:14px;margin-bottom:0}
-#sunoLink{color:var(--gold);white-space:nowrap}
-#sunoPlayer .controls button{padding-inline:.54em}
-@media(max-width:360px){#sunoOpen,#sunoPlayer .steps button{font-size:12px}#sunoPlayer p{font-size:12px}}
-@media(max-height:560px) and (orientation:landscape){
- #sunoOpen{margin-top:6px;font-size:13px;min-height:32px;padding-block:.2em}
- #sunoTitle{font-size:21px;margin:0}
- #sunoPlayer .steps{margin-block:7px}
- #sunoPlayer .steps button{min-height:32px;font-size:13px}
- #sunoFrame{height:clamp(106px,35dvh,158px)}
- #sunoPlayer p{font-size:12px}
-}
 @media (pointer:coarse){kbd{display:none}}
 @media (max-height:560px) and (orientation:landscape){
 :root{--safe:0px;--deck:52px}
@@ -106,7 +75,6 @@ dialog .eyebrow{font-size:13px;margin:0 0 12px;letter-spacing:.18em}
 #deck button{min-height:41px;font-size:15px;padding:0 .8em}
 #deck .arrows button{font-size:18px;min-width:52px}
 #tip{font-size:12px}
-#listen{bottom:2%;font-size:12px;min-height:32px}
 .round{width:32px;font-size:15px}
 .bar #hud>span{height:31px;font-size:12px;padding:0 .6em}
 nav button,#ending button{min-height:34px;font-size:13px}
@@ -119,7 +87,6 @@ dialog .controls button{font-size:14px;min-height:37px}
 dialog .close{margin-top:4px}
 .pickers .actor{flex-direction:row;gap:7px;padding:3px 18px 3px 0}
 .actor canvas{height:66px;width:74px}
-.steps{margin:9px 0 5px}.steps button{min-height:38px}
 .setting{margin:0;min-height:34px;font-size:14px}
 }
 @media (orientation:portrait) and (max-width:800px){
@@ -139,7 +106,6 @@ nav button{font-size:clamp(15px,3.9vw,20px);padding:.8em 1.3em}
 .options button{width:38px}
 .bar #hud{align-self:center}
 .bar #hud>span{font-size:clamp(13px,3.55vw,18px)}
-#listen{position:relative;align-self:center;right:auto;bottom:auto;margin-top:90px;font-size:14px}
 #deck{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;row-gap:8px;padding:15px 4%;background:transparent}
 #deck .arrows button{width:clamp(63px,19vw,120px);height:60px}
 #shoot{width:clamp(108px,32vw,160px);height:60px!important}
@@ -150,5 +116,26 @@ nav button{font-size:clamp(15px,3.9vw,20px);padding:.8em 1.3em}
 }
 @media(orientation:landscape) and (max-width:1000px){#flash{top:14%;left:76%;font-size:12px}}
 @media(orientation:portrait) and (max-width:800px){#flash{top:0;left:4%;transform:none;font-size:12px;padding:.52em .75em;max-width:49%;white-space:normal}}
-@media(max-width:360px){#intro nav{gap:8px}nav button{padding:.65em .9em}dialog{padding:16px}.steps button{font-size:14px}.steps small{font-size:9px}dialog .controls button{font-size:14px}}
+@media(max-width:360px){#intro nav{gap:8px}nav button{padding:.65em .9em}dialog{padding:16px}dialog .controls button{font-size:14px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+#challenge{min-width:10em}
+#ending{align-items:center;gap:.75em}
+#record{display:flex;align-items:center;white-space:nowrap;padding:.55em .9em;font-variant-numeric:tabular-nums;border-radius:30px;background:#06142de0;border:1px solid #ffda9155;color:var(--gold)}
+#record svg,.tracks svg{width:1.22em;height:1.22em;fill:none;stroke:currentColor;stroke-width:1.6;margin-right:.5em}
+.tracks{display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--gold);background:#06152c7d;border:1px solid #ffda9140;border-radius:12px;padding:11px 0}
+#shoot.ready{background:linear-gradient(#fffcdc,#ffd260);box-shadow:0 0 19px #ffdf8899}
+#flash{font-variant-numeric:tabular-nums}
+#score{font:bold 36px system-ui;color:var(--gold)}
+#score small{font-size:.57em;color:#c7d8ed}
+.best{font-size:14px;color:#ffdb99;margin-top:8px}
+#game[data-state=play] #number{top:4%;font-size:5cqw}
+@media(orientation:portrait) and (max-width:800px){#game[data-state=play] #number{top:0;left:14%;font-size:36px}}
+#game[data-state=play] #midnight,#game[data-state=home] #midnight,#game[data-state=count] #midnight{transition:none;visibility:hidden}
+@media(orientation:portrait) and (max-width:800px){
+ #intro nav{top:calc(var(--above) + 56.25vw - 16px)}
+ #game[data-state=home] #stage{padding-bottom:106px}
+ #challenge{min-width:12em}
+ #ending{display:grid;grid-template-columns:auto auto;justify-items:center;margin-top:14px}
+ #record{grid-column:1/-1;font-size:14px}
+}
+@media(max-height:560px) and (orientation:landscape){.tracks{padding-block:6px;font-size:14px}#record{font-size:12px}}

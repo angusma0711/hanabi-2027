@@ -8,125 +8,62 @@ const icon=s=>'<svg aria-hidden="true"><use href="#i-'+s+'"/></svg>';
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 const colors=['#ffd061','#fe7391','#61eaff','#c795ff','#87ffba','#ff9f64'];
 const styles=['peony','star','ring','heart','willow','double','rainbow'];
-const seconds=45, speed=515;
-// One continuous run. Each shot adds one stroke group to the final portrait.
-// Preferred x, y, movement amplitude. Shots 7–9 share the sky in numerical order.
+const speed=515;
+const seconds=60, countdownAt=seconds-3;
+const music=$('track1');
+// Skyward is 120 BPM. Each row is a beat, x, y, and optional horizontal swing.
+// Give slower runs their remaining chances instead of skipping notes on a miss.
 const course=[
- [1160,263], [440,208], [900,330],
- [1260,212,96], [580,301,112], [1040,246,124],
- [360,264], [1060,201], [600,321],
- [1180,272], [540,218], [1080,300]
-];
-const goal=course.length;
-const ringTime=i=>3.6-2.1*i/(goal-1);
-const rules='跑進光圈，看到剔號就發射。每命中一顆，光圈就收得更快，從 3.6 秒縮至 1.5 秒。';
+ [0,1160,266],[6,440,235],[12,900,329],[18,1340,252],[24,580,301],[30,1080,238],
+ [36,380,277,82],[41,980,214,108],[46,510,316,95],[51,1130,260,88],[56,620,229,100],[61,1040,314,94],
+ [66,420,260],[70,1100,223],[74,650,336],[78,1230,308],[82,590,221],[86,980,272],
+ [90,410,231],[94,990,326],[98,530,262],[102,1010,228],[105,560,308],[108,1090,263]
+].map(([beat,x,y,drift=0],i)=>({at:beat*.5,x,y,drift,count:i<12?2:3,
+ ttl:3.6-2.1*i/23,num:i>=12&&i<18?1+i%3:0}));
+const goal=course.reduce((n,w)=>n+w.count,0);
+const rules='跑進光圈，看到剔號就發射，一次點亮 2 至 3 顆星。光圈會愈收愈快，錯過就要換位追。';
 const key='hanabi2027.state.1';
 let saved={};try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
 const mixVal=(v,d)=>Number.isFinite(v)?limit(v,0,1):d;
-const prefs={actor:saved.actor==='girl'?'girl':'boy',volume:mixVal(saved.volume,.70),effects:mixVal(saved.effects,.58),auto:saved.auto!==false,muted:!!saved.muted,
- bestStars:limit(saved.bestStars|0,0,3),record:limit(saved.record|0,0,9999),unlocked:!!saved.unlocked};
-let storage=true;
-function save(){try{localStorage.setItem(key,JSON.stringify({...saved,...prefs}))}catch{storage=false}}
+const prefs={actor:saved.actor==='girl'?'girl':'boy',volume:mixVal(saved.volume,.70),effects:mixVal(saved.effects,.58),muted:!!saved.muted,
+ best:limit(saved.minuteBest|0,0,goal)};
+function save(){try{localStorage.setItem(key,JSON.stringify({...saved,...prefs,minuteBest:prefs.best}))}catch{}}
 const sound=new Soundtrack(prefs,soundIcons);
-// Suno hosts the two one-minute performances. Only load its player on request.
-const songs={A:'1c79e23d-5a8c-4b82-b51b-62bde56a6524',B:'94e77909-dd84-41c5-893f-afc7a907eddd'};
-const player=$('sunoPlayer'),slot=$('sunoFrame');
-let streaming=false,version='B',previousTrack=null;
-function useVersion(v){
- version=v;
- for(const other of Object.keys(songs))$('suno'+other).setAttribute('aria-pressed',String(v===other));
- const frame=document.createElement('iframe');
- frame.title='Midnight Star Dash · '+v+' 版 · Suno';
- frame.allow='autoplay; encrypted-media; fullscreen';
- frame.referrerPolicy='no-referrer-when-downgrade';
- slot.setAttribute('aria-busy','true');
- $('sunoGo').disabled=true;
- frame.onload=()=>{
-  if(slot.firstChild!==frame)return;
-  slot.removeAttribute('aria-busy');
-  $('sunoGo').disabled=false;
- };
- frame.src='https://suno.com/embed/'+songs[v];
- $('sunoLink').href='https://suno.com/song/'+songs[v];
- slot.replaceChildren(frame);
-}
-function stopStream(){
- streaming=false;
- slot.removeAttribute('aria-busy');
- slot.replaceChildren();
- soundIcons();
-}
-function streamOption(){
- const row=document.createElement('button');
- row.id='sunoOpen';row.setAttribute('aria-haspopup','dialog');
- row.innerHTML=icon('note')+'Suno<span>Midnight Star Dash</span>'+icon('right');
- row.setAttribute('aria-pressed',String(streaming));
- if(!navigator.onLine){row.disabled=true;row.querySelector('span').textContent='連線後可播放'}
- row.onclick=()=>{
-  previousTrack=sound.active?sound.index:null;
-  sound.stop();
-  $('sunoGo').textContent=page==='setup'?$('start').textContent:state==='play'?'繼續遊玩':'繼續';
-  player.showModal();player.scrollTop=0;
-  if(!slot.firstChild)useVersion(version);
- };
- return row;
-}
-for(const event of ['offline','online'])window.addEventListener(event,()=>{
- const row=$('sunoOpen');
- if(row)row.replaceWith(streamOption());
-});
-for(const v of Object.keys(songs))$('suno'+v).onclick=()=>{if(version!==v)useVersion(v)};
-$('sunoBack').onclick=()=>{
- player.close();
- const restore=previousTrack??(streaming&&state!=='home'?defaultTrack():null);
- stopStream();
- if(restore!==null)sound.play(restore);
-};
-player.oncancel=e=>{e.preventDefault();$('sunoBack').click()};
-$('sunoGo').onclick=()=>{
- // Keep the official iframe mounted during play. Its play button is user-controlled.
- player.close();streaming=true;
- prefs.muted=false;sound.unlock();soundIcons();
- if(page==='setup')start();
- else dismiss();
-};
-function defaultTrack(){return state==='play'&&mode==='challenge'?1:0}
-function toggleMute(){
- if(streaming){stopStream();sound.index=defaultTrack()}
- sound.setMuted();
-}
 function soundIcons(){
-  $('mute').innerHTML=icon(prefs.muted?'mute':'audio');
-  $('mute').title=prefs.muted?'取消靜音':'靜音';$('mute').setAttribute('aria-label',$('mute').title);
-  $('listen').innerHTML=icon(sound.active||streaming?'pause':'note')+'<span>'+(streaming?'Suno · '+version+' 版':sound.error?'重新播放':sound.active?sound.names[sound.index]:'試聽配樂')+'</span>';
-  $('listen').setAttribute('aria-label',streaming?'停止 Suno 配樂':sound.active?'暫停音樂':'試聽配樂');
-  if($('sunoOpen'))$('sunoOpen').setAttribute('aria-pressed',String(streaming));
-  if($('volume'))$('volume').disabled=streaming;
-  if($('musicChoice'))[0,1].forEach(i=>$('music'+i).setAttribute('aria-pressed',String(sound.active&&i===sound.index)));
-  save();
+ const mute=$('mute');
+ mute.innerHTML=icon(prefs.muted?'mute':'audio');
+ mute.title=prefs.muted?'取消靜音':'靜音';mute.setAttribute('aria-label',mute.title);
+ if($('quiet'))$('quiet').textContent=prefs.muted?'取消靜音':'全部靜音';
 }
 soundIcons();
 const fx=new Fireworks();
-let state='home',mode='free',who=prefs.actor,page='',round=null,nextHome=3;
+let state='home',who=prefs.actor,page='',round=null,nextHome=3;
 let time=0,sim=0,noticeUntil=0,prev=0,sequence=null,held=new Set(),tasks=[];
 const pointer={left:new Set(),right:new Set()};
-function later(seconds,fn){tasks.push({at:sim+seconds,fn})}
+function later(delay,fn){tasks.push({at:sim+delay,fn})}
 function resetWorld(){clearInput();fx.clear();tasks=[];noticeUntil=0;$('flash').hidden=true}
 function display(s){
  state=s;root.dataset.state=s;
- $('intro').hidden=$('listen').hidden=s!=='home';
+ $('intro').hidden=s!=='home';
  $('hud').hidden=$('hold').hidden=$('deck').hidden=s!=='play';
  $('number').hidden=s!=='count';$('ending').hidden=s!=='final';
- $('settings').hidden=s==='count';if(s!=='play')$('special').hidden=true;
+ $('settings').hidden=s==='count';
  $('midnight').setAttribute('aria-hidden',String(s!=='final'));
  $('world').style.opacity=s==='play'?'0':'1';
 }
-function home(){
+function home(initial=false){
  dismiss();resetWorld();display('home');round=null;sequence=null;nextHome=sim+2.8;
- if(streaming)stopStream();
- if(sound.active&&sound.index!==0)sound.play(0);
+ if(!sound.active||sound.index!==0)sound.play(0,false,!initial);
  if(!motion.matches){fx.burst(335,231,colors[2],.86,'peony');fx.burst(1265,245,colors[1],.88,'peony')}
 }
+// Try menu playback on page load. If blocked, use the first normal interaction.
+function enableMenu(){
+ if(state!=='home'||document.hidden)return;
+ if(!sound.active||$('track0').paused)sound.play(0);
+ else sound.unlock();
+}
+document.addEventListener('click',enableMenu,{capture:true});
+document.addEventListener('keydown',enableMenu,{capture:true});
 function notice(msg,seconds=1.8){
  $('flash').textContent=msg;$('flash').hidden=false;noticeUntil=sim+seconds;
 }
@@ -139,107 +76,91 @@ function showDialog(view,head,body,focus,eyebrow=''){
  if(focus)$(focus)?.focus({preventScroll:true});
 }
 function dismiss(){if(panel.open)panel.close();page='';clearInput()}
-function prepare(m){
- mode=m;who=prefs.actor;
- setup();
-}
 function setup(){
- const challenge=mode==='challenge';
- showDialog('setup',challenge?'花火挑戰':'自由花火',
+ who=prefs.actor;
+ showDialog('setup','選擇角色',
  '<div class="pickers" aria-label="選擇角色">'+['boy','girl'].map((a,i)=>'<button class="actor" data-who="'+a+'" aria-pressed="'+(a===who)+'"><canvas width="300" height="230"></canvas>'+(i?'女角色':'男角色')+'</button>').join('')+'</div>'+
- (challenge?'<p id="task"><b>'+seconds+' 秒內點亮 '+goal+' 顆星'+(prefs.bestStars?'　最佳 '+'★'.repeat(prefs.bestStars):'')+'</b>'+rules+'</p>':
- '<p>'+(prefs.auto?'跑動後停步或轉身就會放煙花。':'按發射或空白鍵放煙花。')+'<br>連續接住 10 顆金星，就能看人像煙花。</p>')+
- '<div class="controls"><button id="home" class="glass">'+icon('back')+'返回</button><button id="start" class="gold">'+icon('play')+(challenge?'開始挑戰':'開始遊玩')+'</button></div>','start','選擇角色');
+ '<p id="task"><b>'+seconds+' 秒內點亮 '+goal+' 顆星</b>'+rules+'</p>'+
+ (prefs.best?'<div class="best">最佳紀錄　'+prefs.best+' / '+goal+'</div>':'')+
+ '<div class="controls"><button id="home" class="glass">'+icon('back')+'返回</button><button id="start" class="gold">'+icon('play')+'開始挑戰</button></div>','start','花火挑戰');
  for(const b of panel.querySelectorAll('.actor')){
    const a=b.dataset.who;
    drawActor(b.querySelector('canvas').getContext('2d'),a,150,223,209,a==='boy'?1:-1,'portrait',0,0);
    b.onclick=()=>{who=a;panel.querySelectorAll('.actor').forEach(v=>v.setAttribute('aria-pressed',String(v===b)))};
  }
- panel.querySelector('.controls').before(streamOption());
- $('home').onclick=home;$('start').onclick=start;
+ $('home').onclick=()=>home();$('start').onclick=start;
 }
+function resume(){
+ dismiss();
+ if(state==='play'&&!round.silent){round.stalled=0;sound.play(1)}
+}
+function toggleMute(){sound.setMuted();save()}
 function settings(){
  const last=page;
+ if(state==='play')sound.stop();
  showDialog('settings','音樂及設定',
-  '<div class="steps" id="musicChoice"><button id="music0">Snowlight</button><button id="music1">Skyward</button></div>'+
-  '<label class="setting">內置配樂音量<input type="range" min="0" max="1" step=".01" id="volume" value="'+prefs.volume+'"></label>'+
+  '<div class="tracks">'+icon('note')+(state==='home'?'首頁　Snowlight':'花火挑戰　Skyward')+'</div>'+
+  '<label class="setting">音樂音量<input type="range" min="0" max="1" step=".01" id="volume" value="'+prefs.volume+'"></label>'+
   '<label class="setting">煙花音效<input type="range" min="0" max="1" step=".01" id="effects" value="'+prefs.effects+'"></label>'+
-  '<label class="setting">自由花火停步自動發射<input type="checkbox" id="auto" '+(prefs.auto?'checked':'')+'></label>'+
-  '<p>方向鍵或 A、D 移動，空白鍵發射。<br>觸控可按住方向鈕，或輕觸步道走到指定位置。</p>'+
+  '<p>方向鍵或 A、D 移動，空白鍵發射。<br>手機可按住方向鈕，或輕觸步道走到指定位置。</p>'+
   '<div class="controls"><button id="quiet" class="glass"></button><button class="gold" id="close">完成</button></div>','close');
- $('musicChoice').after(streamOption());
- function labels(){soundIcons();$('quiet').textContent=prefs.muted?'取消靜音':'全部靜音'}
- labels();
- for(const i of [0,1])$('music'+i).onclick=()=>{if(streaming)stopStream();prefs.muted=false;sound.play(i);labels()};
+ soundIcons();
  for(const a of ['volume','effects'])$(a).oninput=()=>{
-  prefs[a]=Number($(a).value);prefs.muted=false;
-  if(a==='volume'&&!sound.active)sound.play();else sound.unlock();labels();
+   prefs[a]=Number($(a).value);prefs.muted=false;sound.unlock();soundIcons();save();
  };
  $('effects').onchange=()=>sound.sound('boom');
- $('quiet').onclick=()=>{toggleMute();labels()};
- $('auto').onchange=()=>{prefs.auto=$('auto').checked;save();updateHud()};
- $('close').onclick=()=>last==='pause'?pause():dismiss();
+ $('quiet').onclick=toggleMute;
+ $('close').onclick=()=>last==='pause'?pause():resume();
 }
 function pause(){
  if(state!=='play'||round.ending)return;
- showDialog('pause','暫停中','<p>'+(mode==='free'?'接住落下的金星，讓連擊繼續。':rules)+'</p>'+
+ sound.stop();
+ showDialog('pause','暫停中','<p>'+rules+'</p>'+
   '<div class="controls"><button class="glass" id="home">'+icon('home')+'主頁</button><button class="glass" id="reset">重新開始</button><button id="resume" class="gold">'+icon('play')+'繼續</button></div>'+
   '<button class="close" id="change">'+icon('settings')+'音樂及設定</button>', 'resume');
- $('home').onclick=home;$('resume').onclick=dismiss;$('reset').onclick=start;$('change').onclick=settings;
+ $('home').onclick=()=>home();$('resume').onclick=resume;$('reset').onclick=start;$('change').onclick=settings;
 }
-function result(won){
- const r=round;
- const rating=won?(r.remaining>=seconds*.4&&!r.misses?3:r.remaining>=seconds*.2?2:1):0;
- if(won){prefs.bestStars=Math.max(prefs.bestStars,rating);prefs.unlocked=true;save()}
- showDialog('score',won?'午夜到了':'時間到了',
- '<div class="rating" aria-label="'+rating+' 星">'+'★'.repeat(rating)+'<i>'+'★'.repeat(3-rating)+'</i></div>'+
- '<p>點亮 '+r.hits+' / '+goal+' 顆星　·　剩餘 '+fmt(Math.ceil(r.remaining))+'<br>'+
- (won?'已解鎖自由模式的人像煙花。':'光圈會逐漸縮小。看到剔號就可以發射！')+
- (!storage?'<br>此瀏覽器只保留今次遊玩進度。':'')+'</p>'+
- '<div class="controls"><button id="home" class="glass">'+icon('home')+'主頁</button><button id="retry" class="'+(won?'glass':'gold')+'">再試一次</button>'+
- (won?'<button id="next" class="gold">跨年倒數'+icon('right')+'</button>':'')+'</div>',won?'next':'retry','花火挑戰');
- $('home').onclick=home;$('retry').onclick=start;
- if(won)$('next').onclick=()=>celebrate(false);
+function finishScore(){
+ prefs.best=Math.max(prefs.best,round.stars);save();
+}
+function timeout(){
+ round.ending=true;sound.stop();finishScore();$('number').hidden=true;$('flash').hidden=true;
+ showDialog('score','時間到了',
+ '<div id="score">'+round.stars+' <small>/ '+goal+'</small></div>'+
+ '<p>還差 '+(goal-round.stars)+' 顆星。看到剔號就可以發射，<br>不用等煙花升到最高點。</p>'+
+ '<div class="controls"><button id="home" class="glass">'+icon('home')+'主頁</button><button id="retry" class="gold">再試一次</button></div>','retry','花火挑戰');
+ $('home').onclick=()=>home();$('retry').onclick=start;
 }
 panel.addEventListener('cancel',e=>{
- e.preventDefault();if(page==='score')home();else if(page==='settings')$('close').click();else dismiss();
+ e.preventDefault();
+ if(page==='score')home();else if(page==='settings')$('close').click();else resume();
 });
-$('free').onclick=()=>prepare('free');$('challenge').onclick=()=>prepare('challenge');
+$('challenge').onclick=setup;
 $('hold').onclick=pause;$('mute').onclick=toggleMute;$('settings').onclick=settings;
-$('listen').onclick=()=>{if(streaming)stopStream();else if(sound.active)sound.stop();else{prefs.muted=false;sound.play(0)}};
 $('large').hidden=!document.fullscreenEnabled;
 $('large').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('large').hidden=true}};
 document.addEventListener('fullscreenchange',()=>{
  const title=document.fullscreenElement?'離開全螢幕':'全螢幕';$('large').title=title;$('large').setAttribute('aria-label',title);
 });
 function start(){
- if(streaming&&page!=='setup')stopStream();
- prefs.actor=who;save();dismiss();resetWorld();display('play');
- if(!streaming)sound.play(defaultTrack());
- round={x:800,facing:1,phase:0,travel:0,dir:0,walk:null,cast:0,cheer:0,age:0,
-  last:-1,remaining:seconds,hits:0,misses:0,combo:0,targets:[],fall:null,spawn:.8,
-  pending:false,ending:false,shots:0,secret:false,flash:0};
- $('chapter').textContent=mode==='challenge'?'花火挑戰':'自由花火';
- $('timerBox').hidden=mode!=='challenge';
- $('special').hidden=mode!=='free'||!prefs.unlocked;
- if(mode==='challenge')newTargets();
- updateHud();
+ prefs.actor=who;save();dismiss();resetWorld();display('play');sequence=null;
+ round={x:800,facing:1,phase:0,dir:0,walk:null,cast:0,cheer:0,age:0,stalled:0,silent:false,
+  last:-1,hits:0,stars:0,misses:0,combo:0,targets:[],next:0,ending:false,flash:0};
+ $('chapter').textContent='花火挑戰';
+ $('shoot').classList.remove('ready');
+ sound.play(1,true);
+ newTargets();updateHud();
 }
 function updateHud(){
- const r=round;if(!r||state!=='play')return;
- const challenge=mode==='challenge';
- $('points').textContent=challenge?r.hits+' / '+goal:'連擊 × '+r.combo;
- $('timer').textContent=fmt(Math.ceil(r.remaining));$('timerBox').classList.toggle('low',r.remaining<=10);
- let tip='';
- if(challenge){
-  const t=r.targets[0];
-  if(r.hits>=goal)tip='全部命中！';
-  else if(t?.num)tip='按順序發射，瞄準 '+t.num+' 號星';
-  else if(t?.drift)tip='追上移動光圈，看到剔號就發射';
-  else if(r.hits>=9)tip='最後衝刺！這次只有 '+t.ttl.toFixed(1)+' 秒';
-  else tip='看到剔號就發射，錯過光圈會換位';
- } else if(r.combo)tip='接住金星　·　最高連擊 '+prefs.record;
- else tip=prefs.auto?'停步或轉身放煙花，跑得越遠煙花越大':'按發射放煙花，接住金星可累積連擊';
+ const r=round,t=r.targets[0],left=Math.max(0,Math.ceil(seconds-r.age));
+ $('points').textContent=r.stars+' / '+goal;
+ $('timer').textContent=fmt(left);$('timerBox').classList.toggle('low',left<=10);
+ let tip='跑進光圈，看到剔號就發射';
+ if(r.stars===goal)tip='全部點亮！一起迎接 2027';
+ else if(t?.num)tip='按數字順序發射，瞄準第 '+t.num+' 組';
+ else if(t?.drift)tip='追上移動光圈，看到剔號就發射';
+ else if(r.hits>=18)tip='最後衝刺！光圈只維持 '+course[r.hits].ttl.toFixed(1)+' 秒';
+ else if(r.hits>0)tip='光圈愈來愈快，看到剔號就發射';
  $('tip').textContent=tip;
 }
 const lanes=Array.from({length:63},(_,i)=>180+i*20);
@@ -268,96 +189,78 @@ function placeTarget(t,expired=false){
 }
 function newTargets(){
  const r=round,k=r.hits;
- const stop=k>=6&&k<9?9:k+1;
+ const stop=course[k].num?k+4-course[k].num:k+1;
  for(let i=k+r.targets.length;i<stop;i++){
-   const [x,y,drift=0]=course[i],num=i>=6&&i<9?i-5:0;
-   const color=num?colors[num-1]:drift?colors[2]:colors[0];
-   r.targets.push({base:x,x,y,ttl:ringTime(i),drift,num,color,age:0,active:false});
+  const w=course[i],color=w.num?colors[w.num-1]:w.drift?colors[2]:colors[0];
+  r.targets.push({...w,base:w.x,color,age:0,active:false});
  }
- r.targets[0].active=true;
- placeTarget(r.targets[0]);
+ r.targets[0].active=true;placeTarget(r.targets[0]);
+ updateHud();
 }
 function fraction(t){return limit(1-t.age/t.ttl,0,1)}
-// The lit floor ellipse and the hit test always have exactly the same radius.
 function radius(t){return 114*Math.sqrt(fraction(t))}
 function aligned(t){return t.age<t.ttl&&Math.abs(round.x-t.x)<=radius(t)}
 function advanceTarget(dt){
  const r=round,t=r.targets[0];
- if(!t||r.pending)return;
+ if(!t?.active){
+   if(r.age+1e-7>=r.next)newTargets();
+   return;
+ }
  t.age+=dt;
  if(t.age>=t.ttl-1e-8){
    placeTarget(t,true);r.combo=0;r.misses++;
-   notice('光圈換位了！',.86);
+   notice('光圈換位了！',.8);
  }else if(t.drift)t.x=t.base+t.drift*Math.sin(t.age*1.78);
 }
-function shoot(freeAuto=false){
+function shoot(){
  const r=round;
- if(state!=='play'||panel.open||r.ending||r.pending||sim-r.last<.28)return;
- r.cast=.30;r.last=sim;r.shots++;
- const x=r.x,y=feet-142;
+ if(state!=='play'||panel.open||r.ending||sim-r.last<.26)return;
+ const t=r.targets[0];
+ if(!t?.active||r.age>=seconds||music.ended&&!r.silent)return;
+ r.cast=.30;r.last=sim;
+ const x=r.x+r.facing*55,y=feet-142;
  sound.sound('launch');
- if(mode==='free'){
-   const charge=limit(r.travel/600,0,1);r.travel=0;
-   const endY=rand(300,370)-charge*132;
-   const style=charge>.95?'rainbow':choose(styles.slice(0,6));
-   const color=colors[(r.shots-1)%colors.length];
-   const scale=(freeAuto?.64:.88)+charge*.61;
-   fx.launch(x+r.facing*57,y,limit(x,175,1420),endY,color,scale,style,.52);
-   later(.52,()=>sound.sound('boom',scale));return;
- }
- const target=r.targets[0],hit=aligned(target);
- const color=hit?target.color:colors[5];
- fx.launch(x+r.facing*55,y,hit?target.x:x,hit?target.y:rand(300,385),color,
-   hit?(r.hits>=9?.72:1.02):.47,hit?styles[r.hits%7]:'ring',.44);
- if(!hit){
-   // A mistimed shot must not pause or renew the closing circle.
+ if(!aligned(t)){
+   fx.launch(x,y,r.x,rand(300,385),colors[5],.47,'ring',.38);
    r.misses++;r.combo=0;
-   notice(target.x>r.x?'再往右走 →':'← 再往左走',.66);
-   later(.44,()=>sound.sound('boom',.5));
-   return;
+   notice(t.x>r.x?'再往右走 →':'← 再往左走',.66);
+   later(.38,()=>sound.sound('boom',.5));return;
  }
- // Judge at launch, so a valid last-instant shot still counts during flight.
- r.pending=true;
- later(.44,()=>{
-   sound.sound('boom',1);r.pending=false;r.hits++;r.combo++;r.targets.shift();
-   if(r.hits===goal){
-     r.ending=true;r.cheer=2;clearInput();r.dir=0;$('flash').hidden=true;
-     fx.burst(410,246,colors[1],1.03,'heart');fx.burst(1190,255,colors[2],1.1,'double');
-     later(2.55,()=>result(true));
-   }else{
-     newTargets();
-     if(r.combo%3===0)notice('連擊 × '+r.combo,.78);
-   }
-   updateHud();
- });
-}
-function falling(dt){
- const r=round;
- if(!r.fall && r.age>=r.spawn){
-   const x=r.x>1030?rand(310,810):r.x<565?rand(840,1340):rand(0,1)>.5?rand(1100,1370):rand(262,535);
-   r.fall={x,y:136,age:0,duration:Math.max(2.35,3.8-.12*r.combo)};
+ // A single launch splits into separate shells, one per visible star.
+ const flight=.36;
+ for(let i=0;i<t.count;i++){
+   const side=i===0?0:i===1?-1:1;
+   fx.launch(x,y,t.x+side*100,t.y+Math.abs(side)*54,side?colors[(r.hits+i)%colors.length]:t.color,
+      side?.48:.94,side?'ring':styles[r.hits%styles.length],flight+Math.abs(side)*.07);
  }
- const f=r.fall;if(!f)return;
- f.age+=dt;f.y=136+719*(f.age/f.duration);
- if(f.y>=feet-218&&Math.abs(r.x-f.x)<97){
-   r.fall=null;r.spawn=r.age+.5;r.combo++;r.cheer=.5;
-   const big=r.combo%5===0;
-   fx.launch(f.x,f.y,f.x,240,choose(colors),big?1.38:1.09,big?'rainbow':'star',.41);
-   sound.sound('spark');later(.41,()=>sound.sound('boom',1));
-   if(r.combo%3===0)fx.launch(f.x,755,1600-f.x,231,colors[2],1.1,'double',.56);
-   if(r.combo%8===0)fx.launch(f.x,755,801,213,colors[1],1.21,'heart',.57);
-   if(r.combo%15===0)for(let k=0;k<5;k++)later(.18*k,()=>fx.launch(800,700,250+274*k,rand(190,314),colors[k],1.05,'willow'));
-   if(r.combo>prefs.record){prefs.record=r.combo;save()}
-   if(r.combo===10&&!r.secret){
-    r.secret=true;notice(prefs.unlocked?'十連擊！人像煙花即將綻放':'已解鎖人像煙花',1.6);prefs.unlocked=true;save();
-    $('special').hidden=false;later(1.8,()=>celebrate(true));
-   }else notice('連擊 × '+r.combo,.93);
-   updateHud();
- }else if(f.age>=f.duration){r.fall=null;r.spawn=r.age+.41;r.combo=0;updateHud()}
+ later(flight,()=>sound.sound('boom',1));
+ // Score at launch. A shot in the last fraction of a second still counts.
+ r.targets.shift();r.hits++;r.stars+=t.count;r.combo++;
+ $('shoot').classList.remove('ready');
+ if(r.stars===goal){
+   r.ending=true;r.cheer=3;clearInput();finishScore();
+   notice('60 顆星全部點亮！',1.45);
+   for(const side of [-1,1])later(.52,()=>fx.launch(800,733,800+side*423,244,side===1?colors[1]:colors[2],1.18,'heart',.54));
+   later(1.06,()=>sound.sound('boom'));
+ }else{
+   // Anchor each cue to a beat. If a circle was missed the next group can follow immediately.
+   r.next=Math.max(course[r.hits].at,r.age+flight);
+   notice('+'+t.count+' 顆星'+(r.combo>=3?'　連擊 × '+r.combo:''),Math.min(1.3,r.next-r.age+.1));
+ }
+ updateHud();
 }
 function runGame(dt){
- const r=round;if(!r||r.ending)return;
- r.age+=dt;r.cast=Math.max(0,r.cast-dt);r.cheer=Math.max(0,r.cheer-dt);
+ const r=round;
+ if(Math.ceil(seconds-r.age+dt)!==Math.ceil(seconds-r.age))updateHud();
+ if(r.age>=countdownAt&&r.stars===goal){celebrate();return}
+ if(r.age>=seconds){timeout();return}
+ // Players still chasing a group can shoot through the countdown, right to the last beat.
+ if(r.age>=countdownAt){
+   $('number').hidden=false;$('flash').hidden=true;
+   $('number').textContent=String(Math.ceil(seconds-r.age));
+ }
+ if(r.ending)return;
+ r.cast=Math.max(0,r.cast-dt);
  let dir=Number(isDown('right'))-Number(isDown('left'));
  if(dir)r.walk=null;
  if(r.walk!=null){
@@ -366,18 +269,27 @@ function runGame(dt){
   else dir=Math.sign(diff);
  }
  if((r.x<=121&&dir<0)||(r.x>=1479&&dir>0))dir=0;
- if(r.dir&&dir!==r.dir&&mode==='free'&&prefs.auto&&r.travel>=42)shoot(true);
  r.dir=dir;
  if(dir){
-   r.facing=dir;const old=r.x;r.x=limit(old+dir*speed*dt,121,1479);
-   r.travel+=Math.abs(r.x-old);r.phase+=dt*16.6;
+   r.facing=dir;r.x=limit(r.x+dir*speed*dt,121,1479);
+   r.phase+=dt*16.6;
  }
- if(mode==='free'){falling(dt);return}
- const n=Math.ceil(r.remaining);r.remaining=Math.max(0,r.remaining-dt);
- if(Math.ceil(r.remaining)!==n)updateHud();
- if(r.pending)return;
- if(!r.remaining){r.ending=true;r.dir=0;clearInput();result(false);return}
  advanceTarget(dt);
+ const t=r.targets[0];
+ $('shoot').classList.toggle('ready',!!t?.active&&aligned(t));
+}
+// Playback position, including pause, is authoritative. Keep the challenge playable
+// on a silent clock if a device cannot decode or start the supplied MP3.
+function songStep(dt){
+ const r=round;
+ if(!r.silent){
+   const at=music.ended?seconds:Math.min(seconds,music.currentTime);
+   const delta=Math.max(0,at-r.age);
+   r.stalled=delta>0?0:r.stalled+dt;
+   if(!sound.error&&r.stalled<3){r.age+=delta;return delta}
+   sound.stop();r.silent=true;notice('未能播放配樂，挑戰繼續',1.7);
+ }
+ r.age=Math.min(seconds,r.age+dt);return dt;
 }
 function clearInput(){
  held.clear();pointer.left.clear();pointer.right.clear();
@@ -396,8 +308,6 @@ for(const dir of ['left','right']){
  button.onclick=e=>{if(!e.detail&&round)round.walk=limit(round.x+(dir==='left'?-100:100),121,1479)};
 }
 $('shoot').onclick=()=>shoot();
-const special=document.createElement('button');special.id='special';special.hidden=true;special.title='人像煙花';special.className='round';special.setAttribute('aria-label','人像煙花');special.innerHTML=icon('star');
-$('mute').before(special);special.onclick=()=>celebrate(true);
 document.addEventListener('keydown',e=>{
  if(panel.open||e.altKey||e.ctrlKey||e.metaKey)return;
  if(state==='play'){
@@ -413,41 +323,32 @@ document.addEventListener('keyup',e=>{
  held.delete(e.code);
  for(const k of ['left','right'])if(!isDown(k))$(k).classList.remove('pressed');
 });
-window.addEventListener('blur',()=>{clearInput();if(state==='play'&&!panel.open&&!round.ending)pause()});
-let resumeWhenSeen=false;
+window.addEventListener('blur',()=>{
+ clearInput();
+ if(state==='play'&&!panel.open&&!round.ending)pause();
+});
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){resumeWhenSeen=sound.active;if(sound.active)sound.stop();if(state==='play'&&!panel.open&&!round.ending)pause()}
- else if(resumeWhenSeen){resumeWhenSeen=false;sound.play()}
+ if(document.hidden){
+  if(state==='play'&&!panel.open&&!round.ending)pause();
+  else sound.stop();
+ }else if(state==='home')sound.play(0,false,false);
+ else if(!panel.open&&(state==='count'||state==='play')&&!round.silent)sound.play(1);
 });
 $('stage').addEventListener('pointerdown',e=>{
- if(e.target.closest('button')||panel.open||e.button!==0)return;
+ if(e.target.closest('button')||panel.open||e.button!==0||state!=='play'||round.ending)return;
  const b=canvas.getBoundingClientRect(),x=(e.clientX-b.left)*W/b.width,y=(e.clientY-b.top)*H/b.height;
- if(y<0||y>H)return;
- if(state==='play'){
-   if(round.ending)return;
-   if(mode==='free'&&y<505){
-     if(sim-round.last<.24)return;
-     sound.unlock();sound.sound('launch');round.cast=.3;round.shots++;round.last=sim;
-     fx.launch(round.x,feet-145,x,limit(y,135,410),choose(colors),1,choose(styles),.56);later(.56,()=>sound.sound('boom'));return;
-   }
-   round.walk=limit(x,121,1479);
- }else if(state==='final'||state==='home'){
-  sound.unlock();sound.sound('launch');
-  fx.launch(limit(x,285,1410),615,limit(x,100,1500),limit(y,97,420),choose(colors),.9,choose(styles),.62);
-  later(.62,()=>sound.sound('boom'));
- }
+ if(y>=0&&y<=H)round.walk=limit(x,121,1479);
 });
-function celebrate(free){
- dismiss();resetWorld();display('count');special.hidden=true;
- if(!streaming&&(!sound.active||sound.index!==0))sound.play(0);
- sequence={free,started:sim,step:-1,launched:false};
- $('endHome').textContent=free?'繼續遊玩':'返回主頁';
+function celebrate(){
+ clearInput();$('flash').hidden=true;display('count');
+ sequence={step:-1,launched:false};
  runCountdown();
 }
 function runCountdown(){
- const elapsed=sim-sequence.started;
+ const elapsed=round.age-countdownAt;
  if(elapsed>=3){
-   display('final');sound.sound('boom',1.3);
+   $('record').innerHTML=icon('star')+goal+' / '+goal+(round.misses===0?'　全中！':'');
+   fx.clear();display('final');sound.sound('boom',1.3);
    fx.burst(184,161,colors[2],.79,'peony');fx.burst(1468,155,colors[2],.73,'peony');
    later(.42,()=>{fx.burst(243,299,colors[1],.57,'peony');fx.burst(1427,313,colors[1],.67,'peony');sound.sound('boom')});
    return;
@@ -465,11 +366,8 @@ function runCountdown(){
    fx.launch(1040,610,1115,260,colors[0],1.15,'double',.7);
  }
 }
-$('again').onclick=()=>celebrate(sequence.free);
-$('endHome').onclick=()=>{
- if(!sequence.free){home();return}
- resetWorld();display('play');round.spawn=round.age+.6;round.fall=null;round.travel=0;round.last=-10;special.hidden=false;sequence=null;updateHud();
-};
+$('again').onclick=start;
+$('endHome').onclick=()=>home();
 const snow=Array.from({length:91},()=>({x:rand(0,W),y:rand(0,H),s:rand(8,35),size:rand(.55,2.4),a:rand(0,pi2)}));
 function resize(){
  const scale=limit(canvas.getBoundingClientRect().width*(devicePixelRatio||1)/W,.45,1.6);
@@ -482,16 +380,11 @@ function strokePath(pts,color,width,dash=[]){
 function oval(x,y,w,h,fill,stroke,line=1){
  c.beginPath();c.ellipse(x,y,w,h,0,0,pi2);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=line;c.stroke()}
 }
-function star(x,y,r,tint,active=true,no=0,fraction=0){
+function star(x,y,r,tint,no=0){
  c.save();c.translate(x,y);
  const glow=c.createRadialGradient(0,0,6,0,0,r*2);
  glow.addColorStop(0,tint+'aa');glow.addColorStop(1,tint+'00');
  oval(0,0,r*2,r*2,glow);
- if(!active)c.globalAlpha=.62;
- if(active){
-  c.strokeStyle=tint;c.lineWidth=fraction>0?6:2;
-  c.beginPath();c.arc(0,0,r*1.23,-Math.PI/2,(fraction>0?fraction:1)*pi2-Math.PI/2);c.stroke();
- }
  c.lineJoin='round';
  c.beginPath();
  for(let i=0;i<10;i++){
@@ -499,7 +392,7 @@ function star(x,y,r,tint,active=true,no=0,fraction=0){
   const dx=Math.cos(a)*b,dy=Math.sin(a)*b;
   if(!i)c.moveTo(dx,dy);else c.lineTo(dx,dy);
  }
- c.closePath();c.shadowBlur=active?14:0;c.shadowColor=tint;c.fillStyle=tint;c.fill();
+ c.closePath();c.shadowBlur=12;c.shadowColor=tint;c.fillStyle=tint;c.fill();
  c.shadowBlur=0;c.lineWidth=3;c.strokeStyle='#fff6db';c.stroke();
  if(!no){
   for(let i=0;i<5;i++){
@@ -511,11 +404,11 @@ function star(x,y,r,tint,active=true,no=0,fraction=0){
  }
  c.restore();
 }
-function mark(t,hit,free=false){
- const x=t.x,y=t.y,wide=free?91:radius(t);
- const urgent=!free&&t.ttl-t.age<=1;
- const color=urgent?'#ff7061':free||hit?'#ffe296':t.color;
- const h=free?16:18*Math.sqrt(wide/114);
+function mark(t,hit){
+ const x=t.x,y=t.y,wide=radius(t);
+ const urgent=t.ttl-t.age<=1;
+ const color=urgent?'#ff7061':hit?'#ffe296':t.color;
+ const h=18*Math.sqrt(wide/114);
  c.save();
  const glow=c.createLinearGradient(0,feet-120,0,feet+13);
  glow.addColorStop(0,color+'00');glow.addColorStop(1,color+(hit?'94':'66'));
@@ -524,7 +417,7 @@ function mark(t,hit,free=false){
  c.shadowBlur=12;c.shadowColor=color;
  oval(x,feet+2,wide,h,color+(hit?'e6':'8e'),hit?'#fffff6':color,5);
  c.shadowBlur=0;
- if(!free){
+ {
    // Inward-pointing ticks make the narrowing target legible even over bright water.
    for(const d of [-1,1]){
      const edge=x+d*(wide+9);
@@ -532,13 +425,13 @@ function mark(t,hit,free=false){
      strokePath([[edge+d*12,feet-8],[edge,feet+2],[edge+d*12,feet+12]],color,5);
    }
    c.lineDashOffset=motion.matches?0:-sim*40;
-   strokePath([[x,y+58],[x,feet-23]],hit?'#ffde83e6':'#f6efcf70',hit?4:2,[6,12]);
+   strokePath([[x,y+88],[x,feet-23]],hit?'#ffde83e6':'#f6efcf70',hit?4:2,[6,12]);
  }
  c.restore();
 }
 function drawExpiry(t){
  const secondsLeft=Math.ceil((t.ttl-t.age)*10)/10;
- const x=t.x+86,y=t.y-55;
+ const x=t.x+99,y=t.y-73;
  c.save();
  oval(x,y,42,31,'#091934',secondsLeft<=1?'#ff8874':'#ffe2a9',3);
  c.fillStyle=secondsLeft<=1?'#ff9d88':'#fff2d0';
@@ -546,38 +439,35 @@ function drawExpiry(t){
  c.fillText(secondsLeft.toFixed(1),x,y);
  c.restore();
 }
-function drawMap(n){
- const golden='#ffce7b';
- c.save();c.strokeStyle=golden;c.shadowColor='#ffb152';c.shadowBlur=7;c.lineWidth=3;c.setLineDash([2,6]);c.lineCap='round';
- const draw=shape=>{c.beginPath();shape();c.stroke()};
- if(n>=1)draw(()=>{c.moveTo(595,224);c.bezierCurveTo(585,137,692,99,757,146)});
- if(n>=2)draw(()=>{c.moveTo(609,230);c.bezierCurveTo(647,192,665,200,739,180);c.lineTo(760,132)});
- if(n>=3)draw(()=>{c.moveTo(607,170);c.quadraticCurveTo(650,99,762,130)});
- if(n>=4)draw(()=>{c.moveTo(615,234);c.bezierCurveTo(643,144,728,185,765,129)});
- if(n>=5)draw(()=>{c.moveTo(766,130);c.bezierCurveTo(838,92,948,121,971,179)});
- if(n>=6)draw(()=>{c.moveTo(783,132);c.bezierCurveTo(819,200,886,153,953,220);c.moveTo(785,132);c.quadraticCurveTo(808,184,839,195)});
- if(n>=7)draw(()=>{c.moveTo(787,128);c.bezierCurveTo(946,125,1018,152,997,245)});
- if(n>=8){oval(703,256,71,44,null,golden,3);strokePath([[772,249],[814,249]],golden,4);draw(()=>{c.moveTo(668,259);c.quadraticCurveTo(702,235,738,257)})}
- if(n>=9){oval(878,256,67,44,null,golden,3);draw(()=>{c.moveTo(845,258);c.quadraticCurveTo(873,234,906,258);c.moveTo(791,257);c.lineTo(778,295);c.lineTo(802,299)})}
- if(n>=10)draw(()=>{c.moveTo(617,218);c.bezierCurveTo(608,316,736,390,792,392)});
- if(n>=11)draw(()=>{c.moveTo(972,218);c.bezierCurveTo(980,318,875,394,792,392)});
- if(n>=12)draw(()=>{c.moveTo(734,322);c.quadraticCurveTo(796,368,867,319)});
+function drawGroup(t){
+ const active=t.active,urgent=active&&t.ttl-t.age<=1;
+ const tint=urgent?'#ff8171':t.color,amp=motion.matches?0:Math.cos(round.age*pi2*2)*1.5;
+ const {x,y}=t;
+ if(active)mark(t,aligned(t));
+ c.save();
+ if(!active)c.globalAlpha=.52;
+ oval(x,y,83,83,'#07183568',tint+'60',3);
+ if(active){
+   c.beginPath();c.arc(x,y,83,-Math.PI/2,fraction(t)*pi2-Math.PI/2);
+   c.strokeStyle=tint;c.lineWidth=6;c.lineCap='round';c.stroke();
+ }
+ if(t.count===2){
+   star(x-34,y-11,35+amp,tint);star(x+34,y+11,35-amp,tint);
+ }else{
+   star(x,y-30,39+amp,tint,t.num);
+   star(x-38,y+32,28-amp,tint);star(x+38,y+32,28-amp,tint);
+ }
  c.restore();
+ if(active)drawExpiry(t);
 }
 function drawPlay(){
  const r=round;
- if(mode==='challenge'){
-   drawMap(r.hits);
-   for(const t of r.targets){
-    if(t.active&&!r.pending)mark(t,aligned(t));
-    const size=t.active?49:39;
-    const urgent=t.active&&t.ttl-t.age<=1;
-    star(t.x,t.y,size+(motion.matches?0:Math.cos(sim*4)*2),urgent?'#ff8171':t.color,t.active,t.num,t.active?fraction(t):0);
-    if(t.active&&!r.pending)drawExpiry(t);
-   }
- }else if(r.fall){
-  const f=r.fall;
-  mark(f,false,true);star(f.x,f.y,41,colors[0]);
+ for(const t of r.targets)drawGroup(t);
+ if(!r.ending&&!r.targets[0]?.active&&r.next>r.age&&!motion.matches){
+   const next=course[r.hits];
+   const pulse=1-limit((r.next-r.age)/1.45,0,1);
+   const x=r.x+(next.x>r.x?1:-1)*Math.min(440,Math.abs(next.x-r.x));
+   for(let i=0;i<6;i++)oval(x,490-48*i,3,3,i<=pulse*6?'#fff0bd':'#fbdf8c4a');
  }
  if(!panel.open && r.dir && !motion.matches && sim-r.flash>.046){
    fx.glitter(r.x-41*r.dir,feet-6,colors[0],4);r.flash=sim;
@@ -585,7 +475,7 @@ function drawPlay(){
  oval(r.x,feet,77,12,'#11112b66');
  const action=r.cheer?'cheer':r.cast?'cast':r.dir?'run':'idle';
  drawActor(c,who,r.x,feet,210,r.facing,action,time,r.phase);
- if(mode==='challenge' && !r.ending && !r.pending){
+ if(!r.ending){
   const aim=r.targets.find(t=>t.active);
   if(aim&&aligned(aim)){
    const x=r.x,y=feet-254;
@@ -597,6 +487,7 @@ function drawPlay(){
 function frame(now){
  let dt=prev?limit((now-prev)/1000,0,.10):0;prev=now;
  if(panel.open||document.hidden){requestAnimationFrame(frame);return}
+ if(state==='play'||state==='count')dt=songStep(dt);
  time+=dt;sim+=dt;
  if(noticeUntil&&noticeUntil<sim){$('flash').hidden=true;noticeUntil=0}
  const todo=tasks.filter(v=>v.at<=sim);tasks=tasks.filter(v=>v.at>sim);
@@ -626,5 +517,5 @@ function frame(now){
  if(state==='play')drawPlay();
  requestAnimationFrame(frame);
 }
-home();requestAnimationFrame(frame);
+home(true);requestAnimationFrame(frame);
 })();
