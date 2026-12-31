@@ -76,6 +76,28 @@ dialog .eyebrow{font-size:13px;margin:0 0 12px;letter-spacing:.18em}
 .setting input[type=range]{flex:1;min-width:0;max-width:65%}
 .setting input[type=checkbox]{width:21px;height:21px}
 #musicChoice button{font-size:15px}
+#sunoOpen{display:flex;margin:12px auto 0;width:100%;font-size:14px;min-height:40px;letter-spacing:0;border:1px solid #ffdaa157;border-radius:12px;background:linear-gradient(110deg,#743e585e,#3f367879);color:var(--gold);gap:.65em;padding:.45em .7em}
+#sunoOpen span{font-size:.94em;font-weight:500;color:#ffefd7}
+#sunoOpen[aria-pressed=true]{border-color:var(--gold)}
+#sunoOpen svg:last-child{margin-left:auto}
+#sunoPlayer{width:min(94vw,560px)}
+#sunoTitle{font-family:Georgia,serif;letter-spacing:.01em;font-size:clamp(21px,5vw,33px);padding:0}
+#sunoPlayer .steps button{font-size:14px;min-height:40px}
+#sunoFrame{position:relative;height:174px;border-radius:14px;overflow:hidden;background:#0b152d}
+#sunoFrame[aria-busy=true]:after{content:'正在載入 Suno…';position:absolute;inset:0;display:grid;place-items:center;color:#ffda91;font-size:14px;background:#0b152d}
+#sunoFrame iframe{display:block;border:0;width:100%;height:100%}
+#sunoPlayer p{font-size:14px;margin-bottom:0}
+#sunoLink{color:var(--gold);white-space:nowrap}
+#sunoPlayer .controls button{padding-inline:.54em}
+@media(max-width:360px){#sunoOpen,#sunoPlayer .steps button{font-size:12px}#sunoPlayer p{font-size:12px}}
+@media(max-height:560px) and (orientation:landscape){
+ #sunoOpen{margin-top:6px;font-size:13px;min-height:32px;padding-block:.2em}
+ #sunoTitle{font-size:21px;margin:0}
+ #sunoPlayer .steps{margin-block:7px}
+ #sunoPlayer .steps button{min-height:32px;font-size:13px}
+ #sunoFrame{height:clamp(106px,35dvh,158px)}
+ #sunoPlayer p{font-size:12px}
+}
 @media (pointer:coarse){kbd{display:none}}
 @media (max-height:560px) and (orientation:landscape){
 :root{--safe:0px;--deck:52px}

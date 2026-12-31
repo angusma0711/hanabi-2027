@@ -28,11 +28,80 @@ const prefs={actor:saved.actor==='girl'?'girl':'boy',volume:mixVal(saved.volume,
 let storage=true;
 function save(){try{localStorage.setItem(key,JSON.stringify({...saved,...prefs}))}catch{storage=false}}
 const sound=new Soundtrack(prefs,soundIcons);
+// Suno hosts the two one-minute performances. Only load its player on request.
+const songs={A:'1c79e23d-5a8c-4b82-b51b-62bde56a6524',B:'94e77909-dd84-41c5-893f-afc7a907eddd'};
+const player=$('sunoPlayer'),slot=$('sunoFrame');
+let streaming=false,version='B',previousTrack=null;
+function useVersion(v){
+ version=v;
+ for(const other of Object.keys(songs))$('suno'+other).setAttribute('aria-pressed',String(v===other));
+ const frame=document.createElement('iframe');
+ frame.title='Midnight Star Dash · '+v+' 版 · Suno';
+ frame.allow='autoplay; encrypted-media; fullscreen';
+ frame.referrerPolicy='no-referrer-when-downgrade';
+ slot.setAttribute('aria-busy','true');
+ $('sunoGo').disabled=true;
+ frame.onload=()=>{
+  if(slot.firstChild!==frame)return;
+  slot.removeAttribute('aria-busy');
+  $('sunoGo').disabled=false;
+ };
+ frame.src='https://suno.com/embed/'+songs[v];
+ $('sunoLink').href='https://suno.com/song/'+songs[v];
+ slot.replaceChildren(frame);
+}
+function stopStream(){
+ streaming=false;
+ slot.removeAttribute('aria-busy');
+ slot.replaceChildren();
+ soundIcons();
+}
+function streamOption(){
+ const row=document.createElement('button');
+ row.id='sunoOpen';row.setAttribute('aria-haspopup','dialog');
+ row.innerHTML=icon('note')+'Suno<span>Midnight Star Dash</span>'+icon('right');
+ row.setAttribute('aria-pressed',String(streaming));
+ if(!navigator.onLine){row.disabled=true;row.querySelector('span').textContent='連線後可播放'}
+ row.onclick=()=>{
+  previousTrack=sound.active?sound.index:null;
+  sound.stop();
+  $('sunoGo').textContent=page==='setup'?$('start').textContent:state==='play'?'繼續遊玩':'繼續';
+  player.showModal();player.scrollTop=0;
+  if(!slot.firstChild)useVersion(version);
+ };
+ return row;
+}
+for(const event of ['offline','online'])window.addEventListener(event,()=>{
+ const row=$('sunoOpen');
+ if(row)row.replaceWith(streamOption());
+});
+for(const v of Object.keys(songs))$('suno'+v).onclick=()=>{if(version!==v)useVersion(v)};
+$('sunoBack').onclick=()=>{
+ player.close();
+ const restore=previousTrack??(streaming&&state!=='home'?defaultTrack():null);
+ stopStream();
+ if(restore!==null)sound.play(restore);
+};
+player.oncancel=e=>{e.preventDefault();$('sunoBack').click()};
+$('sunoGo').onclick=()=>{
+ // Keep the official iframe mounted during play. Its play button is user-controlled.
+ player.close();streaming=true;
+ prefs.muted=false;sound.unlock();soundIcons();
+ if(page==='setup')start();
+ else dismiss();
+};
+function defaultTrack(){return state==='play'&&mode==='challenge'?1:0}
+function toggleMute(){
+ if(streaming){stopStream();sound.index=defaultTrack()}
+ sound.setMuted();
+}
 function soundIcons(){
   $('mute').innerHTML=icon(prefs.muted?'mute':'audio');
   $('mute').title=prefs.muted?'取消靜音':'靜音';$('mute').setAttribute('aria-label',$('mute').title);
-  $('listen').innerHTML=icon(sound.active?'pause':'note')+'<span>'+(sound.error?'重新播放':sound.active?sound.names[sound.index]:'試聽配樂')+'</span>';
-  $('listen').setAttribute('aria-label',sound.active?'暫停音樂':'試聽配樂');
+  $('listen').innerHTML=icon(sound.active||streaming?'pause':'note')+'<span>'+(streaming?'Suno · '+version+' 版':sound.error?'重新播放':sound.active?sound.names[sound.index]:'試聽配樂')+'</span>';
+  $('listen').setAttribute('aria-label',streaming?'停止 Suno 配樂':sound.active?'暫停音樂':'試聽配樂');
+  if($('sunoOpen'))$('sunoOpen').setAttribute('aria-pressed',String(streaming));
+  if($('volume'))$('volume').disabled=streaming;
   if($('musicChoice'))[0,1].forEach(i=>$('music'+i).setAttribute('aria-pressed',String(sound.active&&i===sound.index)));
   save();
 }
@@ -54,6 +123,7 @@ function display(s){
 }
 function home(){
  dismiss();resetWorld();display('home');round=null;sequence=null;nextHome=sim+2.8;
+ if(streaming)stopStream();
  if(sound.active&&sound.index!==0)sound.play(0);
  if(!motion.matches){fx.burst(335,231,colors[2],.86,'peony');fx.burst(1265,245,colors[1],.88,'peony')}
 }
@@ -85,26 +155,28 @@ function setup(){
    drawActor(b.querySelector('canvas').getContext('2d'),a,150,223,209,a==='boy'?1:-1,'portrait',0,0);
    b.onclick=()=>{who=a;panel.querySelectorAll('.actor').forEach(v=>v.setAttribute('aria-pressed',String(v===b)))};
  }
+ panel.querySelector('.controls').before(streamOption());
  $('home').onclick=home;$('start').onclick=start;
 }
 function settings(){
  const last=page;
  showDialog('settings','音樂及設定',
   '<div class="steps" id="musicChoice"><button id="music0">Snowlight</button><button id="music1">Skyward</button></div>'+
-  '<label class="setting">音樂音量<input type="range" min="0" max="1" step=".01" id="volume" value="'+prefs.volume+'"></label>'+
+  '<label class="setting">內置配樂音量<input type="range" min="0" max="1" step=".01" id="volume" value="'+prefs.volume+'"></label>'+
   '<label class="setting">煙花音效<input type="range" min="0" max="1" step=".01" id="effects" value="'+prefs.effects+'"></label>'+
   '<label class="setting">自由花火停步自動發射<input type="checkbox" id="auto" '+(prefs.auto?'checked':'')+'></label>'+
   '<p>方向鍵或 A、D 移動，空白鍵發射。<br>觸控可按住方向鈕，或輕觸步道走到指定位置。</p>'+
   '<div class="controls"><button id="quiet" class="glass"></button><button class="gold" id="close">完成</button></div>','close');
+ $('musicChoice').after(streamOption());
  function labels(){soundIcons();$('quiet').textContent=prefs.muted?'取消靜音':'全部靜音'}
  labels();
- for(const i of [0,1])$('music'+i).onclick=()=>{prefs.muted=false;sound.play(i);labels()};
+ for(const i of [0,1])$('music'+i).onclick=()=>{if(streaming)stopStream();prefs.muted=false;sound.play(i);labels()};
  for(const a of ['volume','effects'])$(a).oninput=()=>{
   prefs[a]=Number($(a).value);prefs.muted=false;
   if(a==='volume'&&!sound.active)sound.play();else sound.unlock();labels();
  };
  $('effects').onchange=()=>sound.sound('boom');
- $('quiet').onclick=()=>{sound.setMuted();labels()};
+ $('quiet').onclick=()=>{toggleMute();labels()};
  $('auto').onchange=()=>{prefs.auto=$('auto').checked;save();updateHud()};
  $('close').onclick=()=>last==='pause'?pause():dismiss();
 }
@@ -133,15 +205,17 @@ panel.addEventListener('cancel',e=>{
  e.preventDefault();if(page==='score')home();else if(page==='settings')$('close').click();else dismiss();
 });
 $('free').onclick=()=>prepare('free');$('challenge').onclick=()=>prepare('challenge');
-$('hold').onclick=pause;$('mute').onclick=()=>sound.setMuted();$('settings').onclick=settings;
-$('listen').onclick=()=>{if(sound.active)sound.stop();else{prefs.muted=false;sound.play(0)}};
+$('hold').onclick=pause;$('mute').onclick=toggleMute;$('settings').onclick=settings;
+$('listen').onclick=()=>{if(streaming)stopStream();else if(sound.active)sound.stop();else{prefs.muted=false;sound.play(0)}};
 $('large').hidden=!document.fullscreenEnabled;
 $('large').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('large').hidden=true}};
 document.addEventListener('fullscreenchange',()=>{
  const title=document.fullscreenElement?'離開全螢幕':'全螢幕';$('large').title=title;$('large').setAttribute('aria-label',title);
 });
 function start(){
- prefs.actor=who;save();dismiss();resetWorld();display('play');sound.play(mode==='challenge'?1:0);
+ if(streaming&&page!=='setup')stopStream();
+ prefs.actor=who;save();dismiss();resetWorld();display('play');
+ if(!streaming)sound.play(defaultTrack());
  round={x:800,facing:1,phase:0,travel:0,dir:0,walk:null,cast:0,cheer:0,age:0,
   last:-1,remaining:seconds,hits:0,misses:0,combo:0,targets:[],fall:null,spawn:.8,
   pending:false,ending:false,shots:0,secret:false,flash:0};
@@ -365,7 +439,7 @@ $('stage').addEventListener('pointerdown',e=>{
 });
 function celebrate(free){
  dismiss();resetWorld();display('count');special.hidden=true;
- if(!sound.active||sound.index!==0)sound.play(0);
+ if(!streaming&&(!sound.active||sound.index!==0))sound.play(0);
  sequence={free,started:sim,step:-1,launched:false};
  $('endHome').textContent=free?'繼續遊玩':'返回主頁';
  runCountdown();
