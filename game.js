@@ -8,24 +8,24 @@ const icon=s=>'<svg aria-hidden="true"><use href="#i-'+s+'"/></svg>';
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 const colors=['#ffd061','#fe7391','#61eaff','#c795ff','#87ffba','#ff9f64'];
 const styles=['peony','star','ring','heart','willow','double','rainbow'];
-const story=[
- ['初雪星光',5,60,'站在星星下方的光圈內，按發射點亮 5 顆星。'],
- ['河畔花火',8,60,'找出下一顆金星，連續點亮 8 顆。'],
- ['流星追逐',6,60,'跟着移動的光圈，瞄準後發射。'],
- ['虹色星序',8,75,'依次射中 1 至 4 號星星，完成兩輪。'],
- ['金色時刻',10,75,'金星會轉移位置，在外圈消失前擊中它。'],
- ['午夜的約定',12,90,'點亮 12 顆星，拼出神秘圖案，一起倒數。']
+const seconds=45, speed=515;
+// One continuous run. Each shot adds one stroke group to the final portrait.
+// x, y, seconds, movement amplitude. Three numbered stars share the sky on shots 7–9.
+const course=[
+ [1160,263,4.5], [450,208,4.5], [950,330,4.5],
+ [1240,212,4,96], [585,301,4,124], [1030,246,4,136],
+ [367,264,3.5], [1210,201,3.5], [824,321,3.5],
+ [1275,272,3], [425,218,3], [1050,300,3]
 ];
-const route=[1160,450,900,1250,620,1030,350,1200,860,480,820,1140];
-const map=[[596,226],[739,180],[605,171],[767,131],[965,174],[816,193],[1015,240],[696,272],[875,270],[728,350],[932,320],[804,389]];
+const goal=course.length;
+const rules='跑進光圈，趁它合上前按發射。錯過會換位置，已點亮的星星會保留。';
 const key='hanabi2027.state.1';
 let saved={};try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
 const mixVal=(v,d)=>Number.isFinite(v)?limit(v,0,1):d;
 const prefs={actor:saved.actor==='girl'?'girl':'boy',volume:mixVal(saved.volume,.70),effects:mixVal(saved.effects,.58),auto:saved.auto!==false,muted:!!saved.muted,
- best:story.map((_,i)=>limit((saved.best?.[i]|0),0,3)),record:limit(saved.record|0,0,9999),unlocked:!!saved.unlocked};
+ bestStars:limit(saved.bestStars|0,0,3),record:limit(saved.record|0,0,9999),unlocked:!!saved.unlocked};
 let storage=true;
-function save(){try{localStorage.setItem(key,JSON.stringify(prefs))}catch{storage=false}}
-function reached(){const first=prefs.best.findIndex(v=>!v);return first<0?5:first}
+function save(){try{localStorage.setItem(key,JSON.stringify({...saved,...prefs}))}catch{storage=false}}
 const sound=new Soundtrack(prefs,soundIcons);
 function soundIcons(){
   $('mute').innerHTML=icon(prefs.muted?'mute':'audio');
@@ -37,7 +37,7 @@ function soundIcons(){
 }
 soundIcons();
 const fx=new Fireworks();
-let state='home',mode='free',who=prefs.actor,level=reached(),page='',round=null,nextHome=3;
+let state='home',mode='free',who=prefs.actor,page='',round=null,nextHome=3;
 let time=0,sim=0,noticeUntil=0,prev=0,sequence=null,held=new Set(),tasks=[];
 const pointer={left:new Set(),right:new Set()};
 function later(seconds,fn){tasks.push({at:sim+seconds,fn})}
@@ -69,28 +69,20 @@ function showDialog(view,head,body,focus,eyebrow=''){
 }
 function dismiss(){if(panel.open)panel.close();page='';clearInput()}
 function prepare(m){
- mode=m;level=reached();who=prefs.actor;
- if(m==='challenge'&&prefs.best.every(Boolean))level=0;
+ mode=m;who=prefs.actor;
  setup();
 }
 function setup(){
  const challenge=mode==='challenge';
  showDialog('setup',challenge?'花火挑戰':'自由花火',
  '<div class="pickers" aria-label="選擇角色">'+['boy','girl'].map((a,i)=>'<button class="actor" data-who="'+a+'" aria-pressed="'+(a===who)+'"><canvas width="300" height="230"></canvas>'+(i?'女角色':'男角色')+'</button>').join('')+'</div>'+
- (challenge?'<div class="steps" aria-label="選擇關卡">'+story.map((s,i)=>'<button data-stage="'+i+'" '+(i>reached()?'disabled':'')+' aria-label="第 '+(i+1)+' 關 '+s[0]+'">'+(i+1)+'<small>'+(i>reached()?'未開':'★'.repeat(prefs.best[i])+'☆'.repeat(3-prefs.best[i]))+'</small></button>').join('')+'</div><p id="task"></p>':
+ (challenge?'<p id="task"><b>'+seconds+' 秒內點亮 '+goal+' 顆星'+(prefs.bestStars?'　最佳 '+'★'.repeat(prefs.bestStars):'')+'</b>'+rules+'</p>':
  '<p>'+(prefs.auto?'跑動後停步或轉身就會放煙花。':'按發射或空白鍵放煙花。')+'<br>連續接住 10 顆金星，就能看人像煙花。</p>')+
  '<div class="controls"><button id="home" class="glass">'+icon('back')+'返回</button><button id="start" class="gold">'+icon('play')+(challenge?'開始挑戰':'開始遊玩')+'</button></div>','start','選擇角色');
  for(const b of panel.querySelectorAll('.actor')){
    const a=b.dataset.who;
    drawActor(b.querySelector('canvas').getContext('2d'),a,150,223,209,a==='boy'?1:-1,'portrait',0,0);
    b.onclick=()=>{who=a;panel.querySelectorAll('.actor').forEach(v=>v.setAttribute('aria-pressed',String(v===b)))};
- }
- if(challenge){
-  function highlight(){
-   const s=story[level];$('task').innerHTML='<b>'+s[0]+'　·　'+s[2]+' 秒</b>'+s[3];
-   panel.querySelectorAll('[data-stage]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.stage)===level)));
-  }
-  panel.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>{level=+b.dataset.stage;highlight()});highlight();
  }
  $('home').onclick=home;$('start').onclick=start;
 }
@@ -117,24 +109,24 @@ function settings(){
 }
 function pause(){
  if(state!=='play'||round.ending)return;
- showDialog('pause','暫停中','<p>'+(mode==='free'?'接住落下的金星，讓連擊繼續。':story[level][3])+'</p>'+
+ showDialog('pause','暫停中','<p>'+(mode==='free'?'接住落下的金星，讓連擊繼續。':rules)+'</p>'+
   '<div class="controls"><button class="glass" id="home">'+icon('home')+'主頁</button><button class="glass" id="reset">重新開始</button><button id="resume" class="gold">'+icon('play')+'繼續</button></div>'+
   '<button class="close" id="change">'+icon('settings')+'音樂及設定</button>', 'resume');
  $('home').onclick=home;$('resume').onclick=dismiss;$('reset').onclick=start;$('change').onclick=settings;
 }
 function result(won){
  const r=round;
- const rating=won?(r.remaining>=story[level][2]*.4&&!r.misses?3:r.remaining>=story[level][2]*.2?2:1):0;
- if(won){prefs.best[level]=Math.max(prefs.best[level],rating);if(level===5)prefs.unlocked=true;save()}
- showDialog('score',won?(level===5?'午夜到了':'挑戰成功'):'時間到了',
+ const rating=won?(r.remaining>=seconds*.4&&!r.misses?3:r.remaining>=seconds*.2?2:1):0;
+ if(won){prefs.bestStars=Math.max(prefs.bestStars,rating);prefs.unlocked=true;save()}
+ showDialog('score',won?'午夜到了':'時間到了',
  '<div class="rating" aria-label="'+rating+' 星">'+'★'.repeat(rating)+'<i>'+'★'.repeat(3-rating)+'</i></div>'+
- '<p>點亮 '+r.hits+' / '+story[level][1]+' 顆星　·　剩餘 '+fmt(Math.ceil(r.remaining))+'<br>'+
- (won?(level===5?'已解鎖自由模式的人像煙花。':rating<3?'剩餘四成時間並全中，可獲三星。':'每一發都命中！'): '瞄準時，光圈和星星之間會出現金色虛線。')+
+ '<p>點亮 '+r.hits+' / '+goal+' 顆星　·　剩餘 '+fmt(Math.ceil(r.remaining))+'<br>'+
+ (won?'已解鎖自由模式的人像煙花。':'光圈會逐漸縮小。看到剔號就可以發射！')+
  (!storage?'<br>此瀏覽器只保留今次遊玩進度。':'')+'</p>'+
  '<div class="controls"><button id="home" class="glass">'+icon('home')+'主頁</button><button id="retry" class="'+(won?'glass':'gold')+'">再試一次</button>'+
- (won?'<button id="next" class="gold">'+(level===5?'跨年倒數':'下一關')+icon('right')+'</button>':'')+'</div>',won?'next':'retry','第 '+(level+1)+' 關 · '+story[level][0]);
+ (won?'<button id="next" class="gold">跨年倒數'+icon('right')+'</button>':'')+'</div>',won?'next':'retry','花火挑戰');
  $('home').onclick=home;$('retry').onclick=start;
- if(won)$('next').onclick=()=>{if(level===5)celebrate(false);else{level++;start()}};
+ if(won)$('next').onclick=()=>celebrate(false);
 }
 panel.addEventListener('cancel',e=>{
  e.preventDefault();if(page==='score')home();else if(page==='settings')$('close').click();else dismiss();
@@ -150,9 +142,9 @@ document.addEventListener('fullscreenchange',()=>{
 function start(){
  prefs.actor=who;save();dismiss();resetWorld();display('play');sound.play(mode==='challenge'?1:0);
  round={x:800,facing:1,phase:0,travel:0,dir:0,walk:null,cast:0,cheer:0,age:0,
-  last:-1,remaining:story[level][2],hits:0,misses:0,combo:0,targets:[],fall:null,spawn:.8,
+  last:-1,remaining:seconds,hits:0,misses:0,combo:0,targets:[],fall:null,spawn:.8,
   pending:false,ending:false,shots:0,secret:false,flash:0};
- $('chapter').textContent=mode==='challenge'?'第 '+(level+1)+' 關':'自由花火';
+ $('chapter').textContent=mode==='challenge'?'花火挑戰':'自由花火';
  $('timerBox').hidden=mode!=='challenge';
  $('special').hidden=mode!=='free'||!prefs.unlocked;
  if(mode==='challenge')newTargets();
@@ -160,38 +152,48 @@ function start(){
 }
 function updateHud(){
  const r=round;if(!r||state!=='play')return;
- const challenge=mode==='challenge',max=story[level][1];
- $('points').textContent=challenge?r.hits+' / '+max:'連擊 × '+r.combo;
+ const challenge=mode==='challenge';
+ $('points').textContent=challenge?r.hits+' / '+goal:'連擊 × '+r.combo;
  $('timer').textContent=fmt(Math.ceil(r.remaining));$('timerBox').classList.toggle('low',r.remaining<=10);
  let tip='';
  if(challenge){
-  tip=['移入光圈，對準星星後按發射','連續點亮 8 顆金星','跟着移動的光圈，對準時發射','按次序發射，先瞄準 '+(r.hits%4+1)+' 號星','在星星的外圈消失前發射','點亮星星，拼出午夜的笑臉'][level];
-  if(r.hits>=max)tip='全部命中！';
+  const t=r.targets[0];
+  if(r.hits>=goal)tip='全部命中！';
+  else if(t?.num)tip='按數字順序發射，現在瞄準 '+t.num+' 號星';
+  else if(t?.drift)tip='追上移動光圈，看到剔號就發射';
+  else if(t?.ttl===3)tip='最後衝刺！光圈只維持 3 秒';
+  else tip='跑進光圈，在它合上前按發射';
  } else if(r.combo)tip='接住金星　·　最高連擊 '+prefs.record;
  else tip=prefs.auto?'停步或轉身放煙花，跑得越遠煙花越大':'按發射放煙花，接住金星可累積連擊';
  $('tip').textContent=tip;
 }
 function newTargets(){
  const r=round,k=r.hits;
- if(k>=story[level][1])return;
- const target=(x,y,color=colors[0],num=0)=>({base:x,x,y,color,num,age:0,ttl:0,active:true});
- let a=[];
- if(level===3){
-   const p=k<4?[1190,402,920,665]:[482,1260,770,1010];
-   for(let i=k%4;i<4;i++){
-    const z=target(p[i],k<4?[255,335,186,268][i]:[214,289,343,171][i],colors[i],i+1);
-    z.active=i===k%4;a.push(z);
-   }
- }else if(level===5){a=[target(...map[k])]}
- else{
-   const x=level===2?[1070,532,895,422,1165,671][k]:route[k];
-   a=[target(x,[263,194,348,245,292,165,250,185,322,210][k],level===2?colors[2]:colors[0])];
-   if(level===4)a[0].ttl=3.35;
+ const stop=k>=6&&k<9?9:k+1;
+ r.targets=[];
+ for(let i=k;i<stop;i++){
+   const [x,y,ttl,drift=0]=course[i],num=i>=6&&i<9?i-5:0;
+   const color=num?colors[num-1]:drift?colors[2]:colors[0];
+   r.targets.push({base:x,x,y,ttl,drift,num,color,age:0,active:i===k});
  }
- r.targets=a;
 }
-function tolerance(){return [90,80,88,78,83,70][level]}
-function aligned(t){return Math.abs(round.x-t.x)<=tolerance()}
+function fraction(t){return limit(1-t.age/t.ttl,0,1)}
+// The lit floor ellipse and the hit test always have exactly the same radius.
+function radius(t){return 114*Math.sqrt(fraction(t))}
+function aligned(t){return t.age<t.ttl&&Math.abs(round.x-t.x)<=radius(t)}
+function advanceTarget(dt){
+ const r=round,t=r.targets[0];
+ if(!t||r.pending)return;
+ t.age+=dt;
+ if(t.age>=t.ttl-1e-8){
+   const available=[280,470,660,850,1040,1230,1320].filter(x=>
+     Math.abs(x-t.x)>185&&Math.abs(x-r.x)>152&&Math.abs(x-r.x)<1060&&
+     r.targets.slice(1).every(other=>Math.abs(other.x-x)>162));
+   t.base=t.x=choose(available.length?available:[t.x>800?430:1170]);
+   t.age=0;r.combo=0;r.misses++;
+   notice('光圈換位了！',.86);
+ }else if(t.drift)t.x=t.base+t.drift*Math.sin(t.age*1.78);
+}
 function shoot(freeAuto=false){
  const r=round;
  if(state!=='play'||panel.open||r.ending||r.pending||sim-r.last<.28)return;
@@ -207,26 +209,30 @@ function shoot(freeAuto=false){
    fx.launch(x+r.facing*57,y,limit(x,175,1420),endY,color,scale,style,.52);
    later(.52,()=>sound.sound('boom',scale));return;
  }
- const target=r.targets.find(t=>t.active),hit=target&&aligned(target);
- r.pending=true;
+ const target=r.targets[0],hit=aligned(target);
  const color=hit?target.color:colors[5];
- const finalX=hit?target.x:r.x;
- fx.launch(x+r.facing*55,y,finalX,hit?target.y:rand(300,385),color,hit?(level===5?.62:1.02):.47,hit?styles[r.hits%7]:'ring',.44);
+ fx.launch(x+r.facing*55,y,hit?target.x:x,hit?target.y:rand(300,385),color,
+   hit?(r.hits>=9?.72:1.02):.47,hit?styles[r.hits%7]:'ring',.44);
+ if(!hit){
+   // A mistimed shot must not pause or renew the closing circle.
+   r.misses++;r.combo=0;
+   notice(target.x>r.x?'再往右走 →':'← 再往左走',.66);
+   later(.44,()=>sound.sound('boom',.5));
+   return;
+ }
+ // Judge at launch, so a valid last-instant shot still counts during flight.
+ r.pending=true;
  later(.44,()=>{
-  sound.sound('boom',hit?1:.5);
-  r.pending=false;
-  if(hit){
-    r.hits++;r.combo++;r.targets=[];
-    if(r.hits===story[level][1]){
-      r.ending=true;r.cheer=2;clearInput();r.dir=0;$('flash').hidden=true;
-      fx.burst(410,246,colors[1],1.03,'heart');fx.burst(1190,255,colors[2],1.1,'double');
-      later(level===5?2.55:1.22,()=>result(true));
-    }else{newTargets();if(r.combo%3===0)notice('連擊 × '+r.combo,1)}
-  }else{
-    r.misses++;r.combo=0;
-    notice(level===3?'請瞄準 '+(r.hits%4+1)+' 號星':target.x>r.x?'再往右走 →':'← 再往左走',.94);
-  }
-  updateHud();
+   sound.sound('boom',1);r.pending=false;r.hits++;r.combo++;r.targets=[];
+   if(r.hits===goal){
+     r.ending=true;r.cheer=2;clearInput();r.dir=0;$('flash').hidden=true;
+     fx.burst(410,246,colors[1],1.03,'heart');fx.burst(1190,255,colors[2],1.1,'double');
+     later(2.55,()=>result(true));
+   }else{
+     newTargets();
+     if(r.combo%3===0)notice('連擊 × '+r.combo,.78);
+   }
+   updateHud();
  });
 }
 function falling(dt){
@@ -260,14 +266,14 @@ function runGame(dt){
  if(dir)r.walk=null;
  if(r.walk!=null){
   const diff=r.walk-r.x;
-  if(Math.abs(diff)<=dt*515){r.x=r.walk;r.walk=null;dir=0}
+  if(Math.abs(diff)<=dt*speed){r.x=r.walk;r.walk=null;dir=0}
   else dir=Math.sign(diff);
  }
  if((r.x<=121&&dir<0)||(r.x>=1479&&dir>0))dir=0;
  if(r.dir&&dir!==r.dir&&mode==='free'&&prefs.auto&&r.travel>=42)shoot(true);
  r.dir=dir;
  if(dir){
-   r.facing=dir;const old=r.x;r.x=limit(old+dir*515*dt,121,1479);
+   r.facing=dir;const old=r.x;r.x=limit(old+dir*speed*dt,121,1479);
    r.travel+=Math.abs(r.x-old);r.phase+=dt*16.6;
  }
  if(mode==='free'){falling(dt);return}
@@ -275,13 +281,7 @@ function runGame(dt){
  if(Math.ceil(r.remaining)!==n)updateHud();
  if(r.pending)return;
  if(!r.remaining){r.ending=true;r.dir=0;clearInput();result(false);return}
- const t=r.targets[0];if(!t)return;
- t.age+=dt;
- if(level===2)t.x=t.base+180*Math.sin(t.age*1.6);
- if(level===4&&t.age>=t.ttl){
-  t.base=t.x=t.x>800?rand(250,660):rand(920,1340);t.age=0;
-  r.combo=0;r.misses++;notice('金星移位了',.75);
- }
+ advanceTarget(dt);
 }
 function clearInput(){
  held.clear();pointer.left.clear();pointer.right.clear();
@@ -416,19 +416,38 @@ function star(x,y,r,tint,active=true,no=0,fraction=0){
  c.restore();
 }
 function mark(t,hit,free=false){
- const x=t.x,y=t.y,wide=free?91:tolerance(),color=free||hit?'#ffe296':t.color;
+ const x=t.x,y=t.y,wide=free?91:radius(t);
+ const urgent=!free&&t.ttl-t.age<=1;
+ const color=urgent?'#ff7061':free||hit?'#ffe296':t.color;
+ const h=free?16:18*Math.sqrt(wide/114);
  c.save();
  const glow=c.createLinearGradient(0,feet-120,0,feet+13);
  glow.addColorStop(0,color+'00');glow.addColorStop(1,color+(hit?'94':'66'));
  c.fillStyle=glow;c.fillRect(x-wide,feet-120,2*wide,136);
- oval(x,feet+2,wide,16,'#12204080','#27173d',10);
+ oval(x,feet+2,wide,h,'#12204099','#221737',10);
  c.shadowBlur=12;c.shadowColor=color;
- oval(x,feet+2,wide,16,color+(hit?'dd':'89'),hit?'#fffff6':color,5);
+ oval(x,feet+2,wide,h,color+(hit?'e6':'8e'),hit?'#fffff6':color,5);
  c.shadowBlur=0;
  if(!free){
-   c.lineDashOffset=-sim*40;
+   // Inward-pointing ticks make the narrowing target legible even over bright water.
+   for(const d of [-1,1]){
+     const edge=x+d*(wide+9);
+     strokePath([[edge+d*12,feet-8],[edge,feet+2],[edge+d*12,feet+12]],'#121a38',10);
+     strokePath([[edge+d*12,feet-8],[edge,feet+2],[edge+d*12,feet+12]],color,5);
+   }
+   c.lineDashOffset=motion.matches?0:-sim*40;
    strokePath([[x,y+58],[x,feet-23]],hit?'#ffde83e6':'#f6efcf70',hit?4:2,[6,12]);
  }
+ c.restore();
+}
+function drawExpiry(t){
+ const secondsLeft=Math.ceil((t.ttl-t.age)*10)/10;
+ const x=t.x+86,y=t.y-55;
+ c.save();
+ oval(x,y,42,31,'#091934',secondsLeft<=1?'#ff8874':'#ffe2a9',3);
+ c.fillStyle=secondsLeft<=1?'#ff9d88':'#fff2d0';
+ c.font='bold 31px system-ui';c.textBaseline='middle';c.textAlign='center';
+ c.fillText(secondsLeft.toFixed(1),x,y);
  c.restore();
 }
 function drawMap(n){
@@ -452,11 +471,13 @@ function drawMap(n){
 function drawPlay(){
  const r=round;
  if(mode==='challenge'){
-   if(level===5)drawMap(r.hits);
+   drawMap(r.hits);
    for(const t of r.targets){
-    if(t.active)mark(t,aligned(t));
+    if(t.active&&!r.pending)mark(t,aligned(t));
     const size=t.active?49:39;
-    star(t.x,t.y,size+(motion.matches?0:Math.cos(sim*4)*2),t.color,t.active,t.num,t.ttl?Math.max(.01,1-t.age/t.ttl):0);
+    const urgent=t.active&&t.ttl-t.age<=1;
+    star(t.x,t.y,size+(motion.matches?0:Math.cos(sim*4)*2),urgent?'#ff8171':t.color,t.active,t.num,t.active?fraction(t):0);
+    if(t.active&&!r.pending)drawExpiry(t);
    }
  }else if(r.fall){
   const f=r.fall;
